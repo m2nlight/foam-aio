@@ -375,7 +375,7 @@ vim.api.nvim_create_autocmd("FileType", {
 - `ensure_final_newline` — 保证结尾换行。
 - `normalize_headings` — 折叠 `#` 之后多余的空格，并把 `#Title` 规范化为 `# Title`。
 - `max_blank_lines` — 折叠过长的连续空行（设为 `0` 可禁用）。
-- `normalize_table_pipes` — 可选；为表格行添加前导/尾随管道符。
+- `normalize_table_pipes` — 可选；为表格行添加前导/尾随管道符，并对齐列宽（补齐过窄、缩减过宽的单元格）。
 
 ## 实时预览
 

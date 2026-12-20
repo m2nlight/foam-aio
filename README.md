@@ -377,7 +377,7 @@ The built-in formatter runs in Lua and leaves fenced code blocks untouched. Rule
 - `ensure_final_newline` — guarantee a trailing newline.
 - `normalize_headings` — collapse extra spaces after `#` and normalize `#Title` to `# Title`.
 - `max_blank_lines` — collapse long runs of blank lines (set to `0` to disable).
-- `normalize_table_pipes` — opt-in; add leading/trailing pipes to table rows.
+- `normalize_table_pipes` — opt-in; add leading/trailing pipes and align column widths (padding short cells and shrinking over-wide ones).
 
 ## Live preview
 

@@ -134,7 +134,7 @@ M.defaults = {
     ensure_final_newline = true,
     normalize_headings = true,
     max_blank_lines = 2,
-    normalize_table_pipes = false,
+    normalize_table_pipes = false, -- opt-in; add leading/trailing pipes and align column widths
   },
 
   -- Browser live-preview settings.

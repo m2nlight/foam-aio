@@ -11,6 +11,7 @@ local util = require("foam-aio.util")
 local config = require("foam-aio.config")
 local index = require("foam-aio.index")
 local format = require("foam-aio.format")
+local template = require("foam-aio.template")
 
 local M = {}
 
@@ -98,8 +99,20 @@ local function definition(params)
   local source = index.entry_for_buf(bufnr)
   local raw = link_at(bufnr, row, character)
   if raw then
-    local target = index.resolve_link(raw, source)
-    return target and location_for_path(target.path) or nil
+    local target, parts = index.resolve_link(raw, source)
+    if target then
+      return location_for_path(target.path)
+    end
+    if config.get().create_missing_note ~= false and parts and parts.base ~= "" then
+      local base = parts.base
+      if not base:match("^%a[%w+.-]+:") and not base:match("^//") then
+        local created = template.create_from_title(base, { open = false })
+        if created then
+          return location_for_path(created)
+        end
+      end
+    end
+    return nil
   end
 
   -- Fall back to a reference-style definition on the cursor's line.

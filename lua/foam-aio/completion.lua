@@ -3,6 +3,10 @@ local slash = require("foam-aio.slash")
 
 local M = {}
 
+-- Set when the optional cmp source is created; cmp already handles trigger
+-- characters, so the built-in slash popup should not compete with its UI.
+local cmp_source_registered = false
+
 -- Fallback LSP CompletionItemKind values when `vim.lsp.protocol` is absent.
 local FALLBACK_KIND = {
   File = 17,
@@ -104,8 +108,18 @@ function M.items(prefix)
   return items
 end
 
-local function slash_start(before)
-  return before:find("/[%w%+%-]*$")
+-- Return the 1-based column of a slash command before the cursor and its
+-- prefix. A command starts the line/cell or follows whitespace/a pipe, so
+-- paths and URLs such as https://example.com/day are not treated as commands.
+local function slash_context(before)
+  local start = before:find("/[%w%+%-]*$")
+  if not start then
+    return nil
+  end
+  if start > 1 and not before:sub(start - 1, start - 1):match("[%s|]") then
+    return nil
+  end
+  return start, before:sub(start + 1)
 end
 
 local function to_omnifunc(items)
@@ -129,7 +143,7 @@ function M.omnifunc(findstart, base)
 
   if findstart == 1 then
     local wiki_start = before:find("%[%[[^%]]*$")
-    local cmd_start = slash_start(before)
+    local cmd_start = slash_context(before)
     if wiki_start then
       -- Return the column right after "[[" so the completed word excludes it.
       return wiki_start + 1
@@ -143,9 +157,9 @@ function M.omnifunc(findstart, base)
     return -1
   end
 
-  if slash_start(before) then
-    local prefix = before:match("/([%w%+%-]*)$") or ""
-    return to_omnifunc(slash.items(prefix))
+  local cmd_start, cmd_prefix = slash_context(before)
+  if cmd_start then
+    return to_omnifunc(slash.items(cmd_prefix or ""))
   end
   if before:find("%[%[[^%]]*$") then
     return to_omnifunc(M.items(base))
@@ -158,9 +172,33 @@ function M.omnifunc(findstart, base)
   return to_omnifunc(M.items(base))
 end
 
+-- Automatically open the built-in popup while a slash command is being typed.
+-- TextChangedI calls this, so typing `/` immediately lists every slash command
+-- without requiring <C-x><C-o>. Markdown table cells use the same context.
+function M.auto_trigger_slash()
+  if cmp_source_registered or vim.fn.pumvisible() == 1 then
+    return
+  end
+  if vim.fn.mode():sub(1, 1) ~= "i" then
+    return
+  end
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2]
+  local start, prefix = slash_context(line:sub(1, col))
+  if not start then
+    return
+  end
+  local matches = to_omnifunc(slash.items(prefix or ""))
+  if #matches == 0 then
+    return
+  end
+  pcall(vim.fn.complete, start, matches)
+end
+
 -- Optional nvim-cmp source. Attach it via:
 --   cmp.setup({ sources = { { name = "foam" } } }) plus register this.
 function M.cmp_source()
+  cmp_source_registered = true
   return {
     get_trigger_characters = function()
       return { "[", "/", "=", "<", "`", "|", "$", "#", "-" }
@@ -172,10 +210,10 @@ function M.cmp_source()
       local col = params.context.cursor.col
       local line = params.context.cursor.line
       local text = vim.api.nvim_buf_get_lines(0, line, line + 1, false)[1] or ""
-      local before = text:sub(1, col)
-      if slash_start(before) then
-        local prefix = before:match("/([%w%+%-]*)$") or ""
-        return callback({ items = slash.items(prefix), isIncomplete = false })
+      local before = text:sub(1, col - 1)
+      local cmd_start, cmd_prefix = slash_context(before)
+      if cmd_start then
+        return callback({ items = slash.items(cmd_prefix or ""), isIncomplete = false })
       end
       local start = before:find("%[%[[^%]]*$")
       if start then

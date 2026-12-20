@@ -978,6 +978,7 @@ local function register_autocmds()
     callback = function(args)
       resources.on_text_changed(args.buf)
       slash.execute()
+      completion.auto_trigger_slash()
     end,
   })
 

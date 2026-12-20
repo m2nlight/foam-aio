@@ -171,7 +171,7 @@ require("foam-aio").setup({
   toc_auto_update = true,
   toc_min_level = 1,
   toc_max_level = 6,
-  create_missing_note = true, -- 为未解析的 wiki 链接自动创建笔记
+  create_missing_note = true, -- 为未解析的 wiki 链接与 LSP 定义跳转自动创建笔记
   open_daily_note_on_startup = false,
   link_style = "wiki", -- "wiki" 或 "github"
   link_picker = "unresolved", -- "unresolved"、"always" 或 "off"
@@ -267,7 +267,7 @@ require("foam-aio").setup({
 
 当 `keymaps = true` 时，仅当 `gx` 尚未被映射时，Foam 才会在 Markdown 缓冲区中设置 `gx`。它还会设置缓冲区的 `omnifunc`，并在插入模式 `<CR>` 尚未映射且未检测到冲突的 Markdown 插件时安装缓冲区级的智能列表续写映射（见下文）。
 
-输入 `[[` 并按下 `<C-x><C-o>` 即可补全笔记标题与链接定义标签。输入 `/` 可补全斜杠命令。常见语法触发器也可补全：`==`、`<m`、`<d`、`` ``` ``、`` ```m ``、`|`、`- [`、`>`、`$$`、`[^`、`#` 与 `<!--`。例如输入 `==` 并按下 `<C-x><C-o>` 可插入 `==highlight==`，输入 `<d` 可插入 `<details>/<summary>` 块。
+输入 `[[` 并按下 `<C-x><C-o>` 即可补全笔记标题与链接定义标签。输入 `/` 时会在录入过程中自动弹出斜杠命令候选，Markdown 表格单元格内同样适用；`<C-x><C-o>` 仍可随时手动唤起。常见语法触发器也可补全：`==`、`<m`、`<d`、`` ``` ``、`` ```m ``、`|`、`- [`、`>`、`$$`、`[^`、`#` 与 `<!--`。例如输入 `==` 并按下 `<C-x><C-o>` 可插入 `==highlight==`，输入 `<d` 可插入 `<details>/<summary>` 块。
 
 你也可以自行映射命令：
 
@@ -288,7 +288,7 @@ vim.keymap.set("x", "<leader>mb", ":FoamToggleBold<CR>")
 require("foam-aio.completion").cmp_source()
 ```
 
-把它接入你的 `cmp.setup` sources，即可通过 cmp UI 获得 `[[` 补全。
+把它接入你的 `cmp.setup` sources，即可通过 cmp UI 获得 `[[` 与斜杠命令补全。注册该 source 后，Foam 不再自行弹出斜杠命令窗口，而由 cmp 处理触发字符。
 
 ## LSP 集成
 
@@ -296,7 +296,7 @@ require("foam-aio.completion").cmp_source()
 
 | 标准 LSP 命令 | LazyVim 键位 | Foam 行为 |
 | --- | --- | --- |
-| `vim.lsp.buf.definition` | `gd` | 跳转到光标下 `[[wiki link]]`（或该行的引用定义）指向的目标笔记。 |
+| `vim.lsp.buf.definition` | `gd` | 跳转到光标下 `[[wiki link]]`（或该行的引用定义）指向的目标笔记；当 `create_missing_note = true` 时，未解析链接会创建目标笔记。 |
 | `vim.lsp.buf.declaration` | `gD` | 与定义跳转相同。 |
 | `vim.lsp.buf.type_definition` | `gT` | 与定义跳转相同。 |
 | `vim.lsp.buf.implementation` | `gI` | 与定义跳转相同。 |
@@ -338,11 +338,11 @@ vim.api.nvim_create_autocmd("FileType", {
 | `/+Nm`、`/-Nm` | 今天之后 / 之前的 N 个月 |
 | `/+Ny`、`/-Ny` | 今天之后 / 之前的 N 年 |
 
-`N` 默认为 1，因此 `/+1d` 与 `/-1m` 与 Foam 一致。输入 `/+3` 会提示全部四种 `/+3*` 变体；`/+3w` 则直接补全。每条命令都会按照与 `:FoamDailyNote` 相同的 `foam_template.filepath` 规则创建或打开相应的每日笔记。
+`N` 默认为 1，因此 `/+1d` 与 `/-1m` 与 Foam 一致。输入 `/+3` 会提示全部四种 `/+3*` 变体；`/+3w` 则直接补全。输入 `/` 后候选会立即自动出现。每条命令都会按照与 `:FoamDailyNote` 相同的 `foam_template.filepath` 规则创建或打开相应的每日笔记。若命令独占 Markdown 表格单元格内容（例如 `| /tomorrow |`），也会自动执行并保留表格结构。
 
 设置 `open_daily_note_on_startup = true` 可在 Neovim 启动时自动打开今日笔记，与 Foam 的 `foam.openDailyNote.onStartup` 设置保持一致。
 
-使用 `gx` 或 `:FoamFollowLink` 跟随 `[[Title]]` 通常会打开匹配的笔记。当 `create_missing_note = true`（默认）时，未解析的链接会创建笔记而非仅警告：链接标题会被净化为文件系统安全的名字，有模板时会使用笔记模板，并打开新笔记。设置 `create_missing_note = false` 可保留旧行为。
+使用 `gx`、`:FoamFollowLink` 或 LSP 定义跳转（`gd`）跟随 `[[Title]]` 通常会打开匹配的笔记。当 `create_missing_note = true`（默认）时，未解析的链接会创建笔记而非仅警告：链接标题会被净化为文件系统安全的名字，有模板时会使用笔记模板，并打开新笔记。设置 `create_missing_note = false` 可保留旧行为。
 
 `:FoamInsertLink github`（或 `link_style = "github"`）会插入 `[Title](relative/path.md)`，路径经过 URL 编码且相对于当前笔记。这些链接在 GitHub 上可点击，因此推送后的笔记可在那里跳转到目标。默认的 `wiki` 样式保留 `[[Title]]` 加引用定义。
 

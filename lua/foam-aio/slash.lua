@@ -120,33 +120,98 @@ function M.items(prefix)
   return items
 end
 
-local function remove_command_text(word)
-  local line = vim.api.nvim_get_current_line()
-  local col = vim.api.nvim_win_get_cursor(0)[2]
-  local before = line:sub(1, col)
-  if before:sub(-#word) ~= word then
-    return
+local function unescaped_pipes(line)
+  local positions = {}
+  local escaped = false
+  for i = 1, #line do
+    local char = line:sub(i, i)
+    if escaped then
+      escaped = false
+    elseif char == "\\" then
+      escaped = true
+    elseif char == "|" then
+      positions[#positions + 1] = i
+    end
   end
-  local remainder = before:sub(1, #before - #word) .. line:sub(col + 1)
-  vim.api.nvim_set_current_line(remainder)
-  vim.api.nvim_win_set_cursor(0, { vim.api.nvim_win_get_cursor(0)[1], #before - #word })
+  return positions
 end
 
-function M.run(command)
+local function cell_bounds(line, col)
+  if not line:match("^%s*|") then
+    return 1, #line
+  end
+  local left, right = 1, #line
+  for _, pos in ipairs(unescaped_pipes(line)) do
+    if pos <= col then
+      left = pos + 1
+    else
+      right = pos - 1
+      break
+    end
+  end
+  return left, right
+end
+
+-- Find a complete slash command occupying its own line or table cell. The
+-- cursor must sit at the end of the command so partially typed names do not
+-- create notes while completion is still running.
+local function command_span(line, col)
+  local cell_start, cell_end = cell_bounds(line, col)
+  local before = line:sub(cell_start, math.min(col, cell_end)):gsub("%s+$", "")
+  local relative = before:find("/[%w%+%-]*$")
+  if not relative then
+    return nil
+  end
+  if before:sub(1, relative - 1):match("%S") then
+    return nil
+  end
+  local start = cell_start + relative - 1
+  local finish = cell_start + #before - 1
+  if line:sub(finish + 1, cell_end):match("%S") then
+    return nil
+  end
+  local command = from_name(line:sub(start, finish))
+  if not command then
+    return nil
+  end
+  return { command = command, start = start, finish = finish }
+end
+
+local function remove_command_text(span)
+  local line = vim.api.nvim_get_current_line()
+  if span.finish < span.start or span.start > #line then
+    return
+  end
+  local finish = math.min(span.finish, #line)
+  local remainder = line:sub(1, span.start - 1) .. line:sub(finish + 1)
+  local row = vim.api.nvim_win_get_cursor(0)[1]
+  vim.api.nvim_set_current_line(remainder)
+  vim.api.nvim_win_set_cursor(0, { row, math.min(span.start - 1, #remainder) })
+end
+
+function M.run(command, span)
   if not command or busy then
     return
   end
   busy = true
+  if span then
+    remove_command_text(span)
+  end
   vim.schedule(function()
     busy = false
-    remove_command_text(command.name)
     template.daily(command.date)
   end)
 end
 
--- Called from TextChangedI: a slash command on its own line runs itself.
+-- Called from TextChangedI: a slash command on its own line or in a Markdown
+-- table cell runs itself once fully typed.
 function M.execute()
-  M.run(M.match(vim.api.nvim_get_current_line()))
+  local line = vim.api.nvim_get_current_line()
+  local col = vim.api.nvim_win_get_cursor(0)[2]
+  local span = command_span(line, col)
+  if span then
+    M.run(span.command, span)
+  end
 end
 
 function M.run_name(name)

@@ -386,7 +386,9 @@ function M.create(template, opts)
   local target = util.join(root, target_filepath)
 
   if util.file_exists(target) then
-    vim.cmd("edit " .. vim.fn.fnameescape(target))
+    if opts.open ~= false then
+      vim.cmd("edit " .. vim.fn.fnameescape(target))
+    end
     util.notify("Note already exists: " .. util.relpath(target, root), "INFO")
     return target
   end
@@ -397,7 +399,9 @@ function M.create(template, opts)
   end
   util.write_file(target, body)
   index.invalidate()
-  vim.cmd("edit " .. vim.fn.fnameescape(target))
+  if opts.open ~= false then
+    vim.cmd("edit " .. vim.fn.fnameescape(target))
+  end
   return target
 end
 
@@ -415,7 +419,7 @@ end
 
 -- Create a note for an unresolved wiki link. Templates decide the location
 -- when available; otherwise a note is placed in notes/ under the workspace.
-function M.create_from_title(title)
+function M.create_from_title(title, opts)
   local name = M.safe_name(title)
   local note_template = nil
   for _, candidate in ipairs(M.list_templates()) do
@@ -425,7 +429,7 @@ function M.create_from_title(title)
     end
   end
   if note_template then
-    return M.create(note_template, { title = name })
+    return M.create(note_template, { title = name, open = opts and opts.open })
   end
 
   local root = index.find_root()

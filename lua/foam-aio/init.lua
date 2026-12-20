@@ -673,7 +673,7 @@ local function register_commands()
     util.notify(message, ok and "INFO" or "ERROR")
   end, {
     nargs = "?",
-    desc = "foam-aio: initialize a Foam workspace (.foam/, README.md, .gitignore) in a directory",
+    desc = "foam-aio: initialize a Foam workspace (.foam/, templates, README.md, .gitignore) in a directory",
     complete = "dir",
   })
   vim.api.nvim_create_user_command("FoamPreview", function()

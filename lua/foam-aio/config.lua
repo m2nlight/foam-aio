@@ -190,8 +190,9 @@ M.defaults = {
 
 -- ---------------------------------------------------------------------------
 -- Workspace scaffolding. :FoamInit creates .foam/foam-aio.json, a README.md
--- index/journal starter, and a .gitignore for generated asset directories.
--- Templates, graph, and preview style all live under `.foam/`.
+-- index/journal starter, starter templates under `.foam/templates`, and a
+-- .gitignore for generated asset directories. Templates, graph, and preview
+-- style all live under `.foam/`.
 -- ---------------------------------------------------------------------------
 
 M.file_name = "foam-aio.json"
@@ -215,6 +216,45 @@ M.default_readme = [==[
 | `/day` | `Tag1, Tag2` |       |
 |   ~    |              |       |
 ]==]
+
+-- Starter templates following the classic Foam notebook layout.
+M.default_templates = {
+  {
+    name = "daily-note.md",
+    content = [==[
+---
+foam_template:
+  description: Daily Note in daily directory
+  filepath: '/daily/$FOAM_DATE_YEAR/$FOAM_DATE_MONTH/$FOAM_DATE_YEAR-$FOAM_DATE_MONTH-$FOAM_DATE_DATE.md'
+---
+---
+type: daily-note
+tags: none
+---
+
+# $FOAM_DATE_YEAR-$FOAM_DATE_MONTH-$FOAM_DATE_DATE ($FOAM_DATE_DAY_NAME_SHORT)
+
+]==],
+  },
+  {
+    name = "new-note.md",
+    content = [==[
+---
+foam_template:
+  description: New note in notes directory
+  filepath: '/notes/$FOAM_DATE_YEAR/$FOAM_DATE_MONTH/$FOAM_TITLE.md'
+---
+---
+title: $FOAM_TITLE
+date: ${CURRENT_YEAR}-${CURRENT_MONTH}-${CURRENT_DATE} ($CURRENT_DAY_NAME_SHORT)
+tags: none
+---
+
+# $FOAM_TITLE
+
+]==],
+  },
+}
 
 -- Asset directories that should never be committed.
 M.default_gitignore = "unused-images/\nunused-assets/\n"
@@ -333,8 +373,9 @@ local function write_if_missing(path, content)
   return true
 end
 
--- Create the full workspace scaffold. Existing README.md/.gitignore files are
--- kept untouched. Returns (ok, files) with { path, created } records.
+-- Create the full workspace scaffold. Existing README.md, .gitignore and
+-- template files are kept untouched. Returns (ok, files) with
+-- { path, created } records.
 function M.init_workspace(dir)
   local root = dir or vim.fn.getcwd()
   local files = {}
@@ -343,11 +384,19 @@ function M.init_workspace(dir)
   if not ok then
     return false, files
   end
-  for _, entry in ipairs({
+  local entries = {
     { name = "README.md", content = M.default_readme },
     { name = ".gitignore", content = M.default_gitignore },
-  }) do
+  }
+  for _, template in ipairs(M.default_templates) do
+    entries[#entries + 1] = {
+      name = vim.fs.joinpath(M.defaults.templates_dir, template.name),
+      content = template.content,
+    }
+  end
+  for _, entry in ipairs(entries) do
     local path = vim.fs.joinpath(root, entry.name)
+    vim.fn.mkdir(vim.fn.fnamemodify(path, ":h"), "p")
     local created = write_if_missing(path, entry.content)
     files[#files + 1] = { path = path, created = created }
     if created == nil then

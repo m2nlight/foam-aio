@@ -105,7 +105,7 @@ require("foam-aio").setup()
 
 `setup()` is idempotent: it re-applies configuration-dependent autocmds each time, so calling it again with different options (for example after a `lazy.nvim` config change) correctly updates `diagnostics`, `keymaps`, `format_on_save`, `open_daily_note_on_startup`, and `enable_lsp`.
 
-Run `:FoamInit [dir]` to scaffold a new workspace: it writes `.foam/foam-aio.json`, a starter `README.md` with a notes index and journal, and a `.gitignore` that excludes `unused-images/` and `unused-assets/`. Existing `README.md` and `.gitignore` files are left untouched.
+Run `:FoamInit [dir]` to scaffold a new workspace: it writes `.foam/foam-aio.json`, a starter `README.md` with a notes index and journal, `daily-note.md` and `new-note.md` in `.foam/templates`, and a `.gitignore` that excludes `unused-images/` and `unused-assets/`. Existing `README.md`, `.gitignore` and template files are left untouched.
 
 ### LazyVim
 
@@ -262,7 +262,7 @@ All user commands use the `:Foam*` prefix; the tool itself is named `foam-aio`.
 | `:FoamCleanUnusedAssets` | Move unreferenced image/video/attachment files into `unused-assets` (aliases: `:FoamCleanupUnusedAssets`, `:FoamCleanUpUnusedAssets`). |
 | `:FoamTOC` | Generate a table of contents at the cursor or update the TOC under the cursor (aliases: `:FoamGenerateTOC`, `:FoamUpdateTOC`). |
 | `:FoamVersion` | Show the plugin version and description. |
-| `:FoamInit [dir]` | Initialize a Foam workspace in `dir` (default: current directory): generate `.foam/foam-aio.json`, a starter `README.md`, and a `.gitignore` ignoring `unused-images/` and `unused-assets/`. Existing `README.md` and `.gitignore` are kept. |
+| `:FoamInit [dir]` | Initialize a Foam workspace in `dir` (default: current directory): generate `.foam/foam-aio.json`, a starter `README.md`, `daily-note.md` and `new-note.md` templates in `.foam/templates`, and a `.gitignore` ignoring `unused-images/` and `unused-assets/`. Existing `README.md`, `.gitignore` and templates are kept. |
 
 
 ## Keymaps and completion

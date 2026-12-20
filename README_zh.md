@@ -104,7 +104,7 @@ require("foam-aio").setup()
 
 `setup()` 是幂等的：它每次都会重新应用依赖配置的 autocmd，因此再次以不同选项调用（例如 `lazy.nvim` 配置变更后）能够正确更新 `diagnostics`、`keymaps`、`format_on_save`、`open_daily_note_on_startup` 与 `enable_lsp`。
 
-执行 `:FoamInit [dir]` 可初始化新工作区：它会写入 `.foam/foam-aio.json` 默认配置、包含笔记索引与日记的起始 `README.md`，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md` 和 `.gitignore` 不会被覆盖。
+执行 `:FoamInit [dir]` 可初始化新工作区：它会写入 `.foam/foam-aio.json` 默认配置、包含笔记索引与日记的起始 `README.md`、`.foam/templates` 中的 `daily-note.md` 与 `new-note.md` 模板，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md`、`.gitignore` 和模板文件不会被覆盖。
 
 ### LazyVim
 
@@ -261,7 +261,7 @@ require("foam-aio").setup({
 | `:FoamCleanUnusedAssets` | 将未被引用的图像/视频/附件移动到 `unused-assets`（别名：`:FoamCleanupUnusedAssets`、`:FoamCleanUpUnusedAssets`）。 |
 | `:FoamTOC` | 在光标处生成目录，或更新光标所在的目录（别名：`:FoamGenerateTOC`、`:FoamUpdateTOC`）。 |
 | `:FoamVersion` | 显示插件版本号与描述。 |
-| `:FoamInit [dir]` | 在 `dir` 目录（默认为当前目录）初始化 Foam 工作区：生成 `.foam/foam-aio.json` 默认配置、起始 `README.md`，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md` 和 `.gitignore` 不会被覆盖。 |
+| `:FoamInit [dir]` | 在 `dir` 目录（默认为当前目录）初始化 Foam 工作区：生成 `.foam/foam-aio.json` 默认配置、起始 `README.md`、`.foam/templates` 中的 `daily-note.md` 与 `new-note.md` 模板，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md`、`.gitignore` 和模板不会被覆盖。 |
 
 ## 键位映射与补全
 

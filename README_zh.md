@@ -42,6 +42,10 @@
 - 可选的保存时 Markdown 格式化，规则可单独开关；`:FoamFormat` 按需格式化
 - 清理未使用的图像/视频/附件资源到 `unusedAssets`（重名增加数字后缀）
 - 保存时资源跟踪：移除引用的资源移入 `unusedAssets`，撤销时恢复，退出 Neovim 或切换工作目录时完成清理
+- 异步解析 HTTP(S) URL 标题（`:FoamResolveUrl`）：更新已有链接文本、引用定义标题、自动链接以及裸 URL
+- 智能粘贴（`:FoamPaste`）：将本地图像/视频/音频/附件文件及剪贴板截图保存到 `assets_dir`，生成 Markdown 图片或 HTML `<video>`/`<audio>` 标记；粘贴 URL 时异步解析页面标题，直接指向远程媒体资源的 URL 可缓存到本地
+- Markdown 编辑辅助：Enter 智能续写列表/任务/引用、切换任务复选框、行内粗体/斜体/代码/删除线/高亮切换
+- 防冲突键位：检测已有插入模式映射以及常见 Markdown 插件（`img-clip.nvim`、`markdown-paste-image.nvim`、`mkdnflow.nvim`、`bullets.vim`、`autolist.vim`、`vim-markdown` 等），避免覆盖它们的编辑行为
 - 在光标处生成带缩进和超链接的目录，标题变化时自动更新
 - 保存时自动更新 `foam.edit.linkReferenceDefinitions` 对应的引用定义，并始终放在文件最后一块
 - Markdown 表格编辑：插入/删除行列、设置列对齐
@@ -120,6 +124,13 @@ require("foam-aio").setup({
   link_definitions = "withExtensions", -- "off"、"withExtensions"、"withoutExtensions" 或 "none"
   add_definition_on_insert = true,
   unused_assets_dir = "unusedAssets",
+  assets_dir = "assets", -- 通过 :FoamPaste 保存的资源目录
+  url_title_timeout = 15, -- 单个 URL 标题请求的超时时间（秒）
+  url_title_user_agent = "Mozilla/5.0 (compatible; foam-aio.nvim)",
+  paste_clipboard_image = true, -- 将剪贴板图片保存到 assets_dir
+  paste_remote_assets = true, -- 将直接指向远程图片/视频/音频的 URL 下载到 assets_dir
+  markdown_editing = true, -- 智能列表换行、复选框与行内格式命令
+  avoid_plugin_conflicts = true, -- 检测到冲突插件或已有映射时跳过自动键位
   asset_extensions = {
     "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "tif", "tiff",
     "avif", "heic", "mp4", "webm", "mov", "avi", "mkv", "m4v", "mp3", "wav",
@@ -189,6 +200,10 @@ require("foam-aio").setup({
 | `:FoamOpenLink [edit\|split\|vsplit\|tabedit]` | `:FoamFollowLink` 的别名。 |
 | `:FoamInsertLink [wiki\|github]` | 选择一篇笔记并插入 wiki 链接（含引用定义）或可在 GitHub 点击的链接。 |
 | `:FoamInsertGithubLink` | `:FoamInsertLink github` 的快捷方式。 |
+| `:FoamResolveUrl [all]` | 异步解析 HTTP(S) URL 标题并更新 Markdown 链接文本（别名：`:FoamUrlTitle`）。不带 `all` 时处理光标所在行或缓冲区中的占位链接；`all` 更新所有 URL 链接。 |
+| `:FoamPaste [text\|url\|path]` | 剪贴板智能粘贴：把资源保存到 `assets_dir` 并插入 Markdown/视频/音频标记；粘贴 URL 时异步解析标题。显式参数会绕过剪贴板。 |
+| `:FoamToggleCheckbox` | 切换光标所在行或可视选区的任务列表复选框。 |
+| `:FoamToggleBold` / `:FoamToggleItalic` / `:FoamToggleCode` / `:FoamToggleStrike` / `:FoamToggleHighlight` | 为光标下的单词或可视选区切换对应的行内 Markdown 格式标记。 |
 | `:FoamBacklinks` | 在 quickfix 列表中展示当前笔记的反向链接。 |
 | `:FoamTags [tag]` | 选择一个标签，或展示带有给定标签的笔记。 |
 | `:FoamSearch [query]` | 搜索笔记标题与正文。 |
@@ -221,7 +236,7 @@ require("foam-aio").setup({
 
 ## 键位映射与补全
 
-当 `keymaps = true` 时，仅当 `gx` 尚未被映射时，Foam 才会在 Markdown 缓冲区中设置 `gx`。它还会设置缓冲区的 `omnifunc`。
+当 `keymaps = true` 时，仅当 `gx` 尚未被映射时，Foam 才会在 Markdown 缓冲区中设置 `gx`。它还会设置缓冲区的 `omnifunc`，并在插入模式 `<CR>` 尚未映射且未检测到冲突的 Markdown 插件时安装缓冲区级的智能列表续写映射（见下文）。
 
 输入 `[[` 并按下 `<C-x><C-o>` 即可补全笔记标题与链接定义标签。输入 `/` 可补全斜杠命令。常见语法触发器也可补全：`==`、`<m`、`<d`、`` ``` ``、`` ```m ``、`|`、`- [`、`>`、`$$`、`[^`、`#` 与 `<!--`。例如输入 `==` 并按下 `<C-x><C-o>` 可插入 `==highlight==`，输入 `<d` 可插入 `<details>/<summary>` 块。
 
@@ -231,6 +246,9 @@ require("foam-aio").setup({
 vim.keymap.set("n", "<leader>lf", "<cmd>FoamFollowLink<CR>")
 vim.keymap.set("n", "<leader>lb", "<cmd>FoamBacklinks<CR>")
 vim.keymap.set("n", "<leader>ld", "<cmd>FoamDailyNote<CR>")
+vim.keymap.set("n", "<leader>mp", "<cmd>FoamPaste<CR>")
+vim.keymap.set("n", "<leader>mu", "<cmd>FoamResolveUrl<CR>")
+vim.keymap.set("x", "<leader>mb", ":FoamToggleBold<CR>")
 ```
 
 ### nvim-cmp source
@@ -300,6 +318,30 @@ vim.api.nvim_create_autocmd("FileType", {
 `:FoamInsertLink github`（或 `link_style = "github"`）会插入 `[Title](relative/path.md)`，路径经过 URL 编码且相对于当前笔记。这些链接在 GitHub 上可点击，因此推送后的笔记可在那里跳转到目标。默认的 `wiki` 样式保留 `[[Title]]` 加引用定义。
 
 文件列表、全文搜索、模糊排序与交互式选择器均在内存索引之上用 Lua 实现，因此默认的 `picker_backend = "local"` 不会启动外部进程，也无需下载。设置 `picker_backend = "tools"` 可改用 fd/rg/fzf，或设为 `"auto"` 仅在笔记数超过 `picker_external_threshold`（默认 2000）时切换。当确实需要工具且 `auto_install_tools = true` 时，缺失的二进制会被下载到 `stdpath("data")/foam-aio/bin/<os>-<arch>` 并离线复用。当 `auto_install_tools = false` 时，foam-aio 会改为询问你手动安装、运行 `:FoamInstallTools`，或停止提示（该选择跨会话保留）。下载受 `download_max_bytes` 限制；失败不致命，会回退到 Lua 实现。`link_picker = "unresolved"`（默认）仅在 `[[...]]` 无法被索引解析时打开选择器，`"always"` 每次跟随时都打开，`"off"` 则禁用。`:FoamFind [query]` 使用相同的选择器直接打开任意笔记。
+
+## URL 标题与智能粘贴
+
+`:FoamResolveUrl`（别名 `:FoamUrlTitle`）异步解析 HTTP(S) URL，不会阻塞编辑器。光标所在行有链接或 URL 时会刷新已有 Markdown 链接文本，并将裸 URL、自动链接和占位链接转换为 `[Title](url)`（引用定义会更新或补充带引号的标题）。如果光标所在行没有 URL，则扫描当前缓冲区中的占位链接、缺少标题的引用定义、自动链接与裸 URL。传入 `all`（`:FoamResolveUrl all`）可刷新缓冲区中的所有 URL 链接。结果会在内存中缓存，同一 URL 只发起一次请求。
+
+`:FoamPaste` 读取系统剪贴板（或可选的显式参数），并按内容自动处理：
+
+- **URL**：立即插入 `[url](url)`，随后异步用页面标题替换链接文本。标题依次从 `<title>`、`og:title`/`twitter:title` 或第一个 `<h1>` 提取，支持 HTML 实体解码与常见字符集转换。
+- **本地图像/视频/音频/附件文件**：复制到 `assets_dir`（默认相对于工作区根目录的 `assets`），若已在资源目录中则直接使用。图片生成 `![alt](相对路径)`，视频生成 `<video controls src="..."></video>`，音频生成 `<audio controls src="..."></audio>`，其他资源生成 Markdown 链接。每行一个路径的多个文件会全部导入。链接相对于当前笔记并做 URI 编码，预览也能正确解析。
+- **剪贴板图片**（截图）：当剪贴板无文本时保存为 PNG 到 `assets_dir`。Windows 使用内置 PowerShell（`System.Windows.Forms.Clipboard`），Linux 使用 `wl-paste` 或 `xclip`，macOS 在可用时使用 `pngpaste`。
+- **直接的远程图片/视频/音频 URL**：当 `paste_remote_assets = true` 时异步下载到 `assets_dir`，完成后替换为本地资源标记。
+- **其他文本**：原样插入到光标位置。
+
+预览渲染支持带 `controls`、`playsinline`、`preload`、`loop`、`autoplay`、`muted` 与 `poster` 属性的 `<video>`/`<audio>` 原始 HTML 标签，并能正确解析媒体/链接目标中的百分号编码本地路径。
+
+## Markdown 编辑辅助
+
+`markdown_editing = true` 会启用参考常见 Neovim Markdown 插件的编辑能力：
+
+- 在插入模式下，于列表项（`-`、`*`、`+`）、有序列表（`1.`、`1)`）、任务项（`- [ ]`）或引用块（`>`）中按 Enter 会自动续写标记（有序数字递增、任务复选框重置）；在空列表项上按 Enter 会移除标记并退出列表。围栏代码块内不受影响。
+- `:FoamToggleCheckbox` 在光标行或可视范围内切换 `[ ]`/`[x]`，并可把普通列表项转换为未勾选任务。
+- `:FoamToggleBold`、`:FoamToggleItalic`、`:FoamToggleCode`、`:FoamToggleStrike` 与 `:FoamToggleHighlight` 用对应的行内标记包裹或取消包裹光标下的单词或可视选区。在可视模式下使用 `:FoamToggleBold` 会按选区范围处理，也可以直接映射 `require("foam-aio.edit").toggle_format("bold", { use_visual = true })`。
+
+**冲突防护：** 默认 `avoid_plugin_conflicts = true`。当检测到已知冲突插件或已加载模块——包括 `img-clip.nvim`/`img-clip`、`markdown-paste-image.nvim`、`paste-image.nvim`、`md-img-paste.vim`、`mkdnflow.nvim`、`bullets.vim`、`autolist.vim`、`vim-markdown`、`table-mode` 与 `markdown-toc`——或者目标映射已存在时，会跳过自动编辑键位。键位被跳过时显式的 `:Foam*` 命令仍可使用，由你选择喜欢的实现。若想完全关闭编辑辅助但保留命令，可设置 `markdown_editing = false`。
 
 ## 表格编辑
 

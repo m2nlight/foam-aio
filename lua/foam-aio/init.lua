@@ -33,6 +33,9 @@ local exports = {
   toc = "toc",
   linkrefs = "linkrefs",
   resources = "resources",
+  url = "url",
+  paste = "paste",
+  edit = "edit",
 }
 
 local M = setmetatable({}, {
@@ -71,6 +74,9 @@ local lsp = lazy("lsp")
 local toc = lazy("toc")
 local linkrefs = lazy("linkrefs")
 local resources = lazy("resources")
+local url_resolver = lazy("url")
+local paste_mod = lazy("paste")
+local edit = lazy("edit")
 
 local function relative_path(target, from_dir)
   local function segments(path)
@@ -508,6 +514,26 @@ function M.table_set_alignment(arg)
   return table_edit.set_alignment(arg)
 end
 
+function M.resolve_url(arg)
+  return url_resolver.resolve(arg)
+end
+
+function M.paste_clipboard(arg)
+  return paste_mod.paste(arg)
+end
+
+function M.toggle_checkbox(line1, line2)
+  return edit.toggle_checkbox(line1, line2)
+end
+
+function M.toggle_format(kind, opts)
+  return edit.toggle_format(kind, opts)
+end
+
+function M.edit_newline()
+  return edit.newline()
+end
+
 -- Resolve the omnifunc lazily so `completion` (and its `index`/`slash`
 -- dependencies) is not loaded until <C-x><C-o> is actually invoked.
 M.omnifunc = function(...)
@@ -538,6 +564,47 @@ local function register_commands()
   vim.api.nvim_create_user_command("FoamInsertGithubLink", function()
     M.insert_link("github")
   end, { nargs = 0, desc = "Foam: insert a GitHub-clickable Markdown link" })
+  vim.api.nvim_create_user_command("FoamResolveUrl", function(opts)
+    M.resolve_url(opts.args)
+  end, {
+    nargs = "?",
+    desc = "Foam: resolve HTTP(S) URL titles and update Markdown links asynchronously",
+    complete = function()
+      return { "all" }
+    end,
+  })
+  vim.api.nvim_create_user_command("FoamUrlTitle", function(opts)
+    M.resolve_url(opts.args)
+  end, {
+    nargs = "?",
+    desc = "Foam: alias of FoamResolveUrl",
+    complete = function()
+      return { "all" }
+    end,
+  })
+  vim.api.nvim_create_user_command("FoamPaste", function(opts)
+    M.paste_clipboard(opts.args ~= "" and opts.args or nil)
+  end, {
+    nargs = "?",
+    desc = "Foam: paste clipboard content, resolving URLs and storing resources in assets_dir",
+  })
+  vim.api.nvim_create_user_command("FoamToggleCheckbox", function(opts)
+    if opts.range > 0 then
+      edit.toggle_checkbox(opts.line1, opts.line2)
+    else
+      edit.toggle_checkbox()
+    end
+  end, { nargs = 0, range = true, desc = "Foam: toggle Markdown task checkboxes" })
+  local function format_command(name, kind, desc)
+    vim.api.nvim_create_user_command(name, function(opts)
+      edit.toggle_format(kind, { use_visual = opts.range > 0 })
+    end, { nargs = 0, range = true, desc = desc })
+  end
+  format_command("FoamToggleBold", "bold", "Foam: toggle **bold** formatting")
+  format_command("FoamToggleItalic", "italic", "Foam: toggle *italic* formatting")
+  format_command("FoamToggleCode", "code", "Foam: toggle `inline code` formatting")
+  format_command("FoamToggleStrike", "strike", "Foam: toggle ~~strikethrough~~ formatting")
+  format_command("FoamToggleHighlight", "highlight", "Foam: toggle ==highlight== formatting")
   vim.api.nvim_create_user_command("FoamBacklinks", function()
     M.backlinks()
   end, { nargs = 0, desc = "Foam: show backlinks for the current note" })
@@ -945,6 +1012,7 @@ local function register_autocmds()
           desc = "Foam: follow wiki link",
         })
       end
+      edit.attach(args.buf)
     end,
   })
 end

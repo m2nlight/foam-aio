@@ -42,6 +42,10 @@ It is not a reimplementation of the whole VS Code Foam extension. It focuses on 
 - Optional Markdown formatting on save with individually switchable rules; `:FoamFormat` formats on demand
 - Clean unused image/video/attachment resources into `unusedAssets` (duplicates get a numeric suffix)
 - Save-time resource tracking: removed resources move to `unusedAssets`, come back on undo, and are finalized when leaving Neovim or the working directory
+- Resolve HTTP(S) URL titles asynchronously (`:FoamResolveUrl`): update existing link labels, reference definition titles, autolinks, and bare URLs in Markdown buffers
+- Smart paste (`:FoamPaste`): store local image/video/audio/attachment files and clipboard screenshots in `assets_dir`, generating Markdown image or HTML `<video>`/`<audio>` markup; pasted URLs fetch page titles asynchronously and direct remote media URLs can be cached locally
+- Markdown editing helpers: smart list/task/blockquote continuation on Enter, task checkbox toggling, and inline bold/italic/code/strikethrough/highlight toggles
+- Conflict-safe keymaps: existing insert mappings and known Markdown plugins (`img-clip.nvim`, `markdown-paste-image.nvim`, `mkdnflow.nvim`, `bullets.vim`, `autolist.vim`, `vim-markdown`, ...) are detected so foam-aio does not override their editing behavior
 - Generate an indented, hyperlinked table of contents at the cursor and keep it updated when headings change
 - Update `foam.edit.linkReferenceDefinitions`-style reference definitions on save, always as the last block of the file
 - Markdown table editing: insert/delete rows and columns, set column alignment
@@ -121,6 +125,13 @@ require("foam-aio").setup({
   link_definitions = "withExtensions", -- "off", "withExtensions", "withoutExtensions", or "none"
   add_definition_on_insert = true,
   unused_assets_dir = "unusedAssets",
+  assets_dir = "assets", -- resources pasted via :FoamPaste
+  url_title_timeout = 15, -- seconds per URL title request
+  url_title_user_agent = "Mozilla/5.0 (compatible; foam-aio.nvim)",
+  paste_clipboard_image = true, -- save clipboard images into assets_dir
+  paste_remote_assets = true, -- download direct remote image/video/audio URLs into assets_dir
+  markdown_editing = true, -- smart list newline and formatting/checkbox commands
+  avoid_plugin_conflicts = true, -- skip automatic keymaps when conflicting plugins/mappings exist
   asset_extensions = {
     "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "tif", "tiff",
     "avif", "heic", "mp4", "webm", "mov", "avi", "mkv", "m4v", "mp3", "wav",
@@ -190,6 +201,10 @@ All user commands use the `:Foam*` prefix; the tool itself is named `foam-aio`.
 | `:FoamOpenLink [edit\|split\|vsplit\|tabedit]` | Alias of `:FoamFollowLink`. |
 | `:FoamInsertLink [wiki\|github]` | Pick a note and insert a wiki link (with reference definition) or a GitHub-clickable link. |
 | `:FoamInsertGithubLink` | Shortcut for `:FoamInsertLink github`. |
+| `:FoamResolveUrl [all]` | Resolve HTTP(S) URL titles asynchronously and update Markdown link labels (aliases: `:FoamUrlTitle`). Without `all`, resolves the cursor line or placeholder links in the buffer; `all` updates every URL link. |
+| `:FoamPaste [text\|url\|path]` | Smart paste from the clipboard: saves resources into `assets_dir` and inserts Markdown/video/audio markup; resolves pasted URL titles asynchronously. An explicit argument bypasses the clipboard. |
+| `:FoamToggleCheckbox` | Toggle Markdown task list checkboxes on the cursor line or visual range. |
+| `:FoamToggleBold` / `:FoamToggleItalic` / `:FoamToggleCode` / `:FoamToggleStrike` / `:FoamToggleHighlight` | Toggle inline Markdown formatting around the word under the cursor or the visual selection. |
 | `:FoamBacklinks` | Show backlinks for the current note in the quickfix list. |
 | `:FoamTags [tag]` | Pick a tag or show notes for the given tag. |
 | `:FoamSearch [query]` | Search note titles and contents. |
@@ -223,7 +238,7 @@ All user commands use the `:Foam*` prefix; the tool itself is named `foam-aio`.
 
 ## Keymaps and completion
 
-When `keymaps = true`, Foam sets `gx` in Markdown buffers only if `gx` is not already mapped. It also sets the buffer `omnifunc`.
+When `keymaps = true`, Foam sets `gx` in Markdown buffers only if `gx` is not already mapped. It also sets the buffer `omnifunc`, and installs a buffer-local insert-mode `<CR>` mapping for smart Markdown list continuation unless `<CR>` is already mapped or a conflicting Markdown plugin is detected (see below).
 
 Type `[[` and press `<C-x><C-o>` to complete note titles and link-definition labels. Typing `/` completes slash commands. Common syntax triggers are also completable: `==`, `<m`, `<d`, `` ``` ``, `` ```m ``, `|`, `- [`, `>`, `$$`, `[^`, `#`, and `<!--`. For example, type `==` and press `<C-x><C-o>` to insert `==highlight==`, or `<d` for a `<details>/<summary>` block.
 
@@ -233,6 +248,9 @@ You can also map commands yourself:
 vim.keymap.set("n", "<leader>lf", "<cmd>FoamFollowLink<CR>")
 vim.keymap.set("n", "<leader>lb", "<cmd>FoamBacklinks<CR>")
 vim.keymap.set("n", "<leader>ld", "<cmd>FoamDailyNote<CR>")
+vim.keymap.set("n", "<leader>mp", "<cmd>FoamPaste<CR>")
+vim.keymap.set("n", "<leader>mu", "<cmd>FoamResolveUrl<CR>")
+vim.keymap.set("x", "<leader>mb", ":FoamToggleBold<CR>")
 ```
 
 ### nvim-cmp source
@@ -302,6 +320,30 @@ Following `[[Title]]` with `gx` or `:FoamFollowLink` normally opens the matching
 `:FoamInsertLink github` (or `link_style = "github"`) inserts `[Title](relative/path.md)` with a URL-encoded path relative to the current note. Those links are clickable on GitHub, so a pushed note can navigate to its targets there. The default `wiki` style keeps `[[Title]]` plus a reference definition.
 
 File listing, full-text search, fuzzy ranking, and the interactive picker are implemented in Lua over the in-memory index, so the default `picker_backend = "local"` starts no external process and needs no download. Set `picker_backend = "tools"` to use fd/rg/fzf, or `"auto"` to switch to them only above `picker_external_threshold` notes (2000 by default). When tools are actually needed and `auto_install_tools = true`, missing binaries are downloaded into `stdpath("data")/foam-aio/bin/<os>-<arch>` and reused offline. With `auto_install_tools = false`, foam-aio instead asks you to install them manually, run `:FoamInstallTools`, or stop prompting (that choice is remembered across sessions). Downloads are limited by `download_max_bytes`; failures are non-fatal and fall back to the Lua implementation. `link_picker = "unresolved"` (default) opens the picker only when `[[...]]` cannot be resolved by the index, `"always"` opens it for every follow, and `"off"` disables it. `:FoamFind [query]` uses the same picker to open any note directly.
+
+## URL titles and smart paste
+
+`:FoamResolveUrl` (alias `:FoamUrlTitle`) resolves HTTP(S) URLs without blocking the editor. On the cursor line, existing Markdown link labels are refreshed and bare URLs/autolinks/placeholders are turned into `[Title](url)` links (reference definitions get their quoted title updated or inserted). When the cursor line has no URL, the current buffer is scanned for placeholder links, reference definitions without titles, autolinks, and bare URLs. Pass `all` (`:FoamResolveUrl all`) to refresh every URL link in the buffer. Results are cached in memory, so repeated URLs share a single request.
+
+`:FoamPaste` reads the system clipboard (or an optional explicit argument) and adapts to its content:
+
+- **URLs** are inserted as `[url](url)` right away and the page title replaces the label asynchronously. Titles are extracted from `<title>`, `og:title`/`twitter:title`, or the first `<h1>`, with HTML entity decoding and common charset conversion.
+- **Local image/video/audio/attachment files** are copied into `assets_dir` (default `assets`, relative to the workspace root) unless already inside it. Images become `![alt](relative/path)`, videos `<video controls src="..."></video>`, audio `<audio controls src="..."></audio>`, and other assets a Markdown link. Multiple file paths (one per line) are all imported. Links are relative to the note, URI-encoded, and previews rewrite them correctly.
+- **Clipboard images** (screenshots) are saved as PNG in `assets_dir` when the clipboard has no text. Windows uses built-in PowerShell (`System.Windows.Forms.Clipboard`), Linux uses `wl-paste` or `xclip`, and macOS uses `pngpaste` when available.
+- **Direct remote image/video/audio URLs** are downloaded asynchronously into `assets_dir` and replaced with the local markup when `paste_remote_assets = true`.
+- **Other text** is inserted at the cursor unchanged.
+
+Preview rendering accepts `<video>`/`<audio>` raw HTML tags with `controls`, `playsinline`, `preload`, `loop`, `autoplay`, `muted`, and `poster` attributes, and resolves percent-encoded local paths in media/link destinations.
+
+## Markdown editing helpers
+
+`markdown_editing = true` enables useful Markdown editing behavior inspired by common Neovim Markdown plugins:
+
+- In insert mode, pressing Enter after a list item (`-`, `*`, `+`), ordered item (`1.`, `1)`), task item (`- [ ]`), or blockquote continues the marker (incrementing ordered numbers and resetting task checkboxes). Pressing Enter on an empty item removes the marker and exits the list. Fenced code blocks are left untouched.
+- `:FoamToggleCheckbox` toggles `[ ]`/`[x]` on task lines in the cursor line or visual range, and converts plain list items into unchecked tasks.
+- `:FoamToggleBold`, `:FoamToggleItalic`, `:FoamToggleCode`, `:FoamToggleStrike`, and `:FoamToggleHighlight` wrap or unwrap the word under the cursor or the visual selection with the corresponding inline markers. Use them from visual mode with `:FoamToggleBold` (range-aware) or map `require("foam-aio.edit").toggle_format("bold", { use_visual = true })`.
+
+**Conflict avoidance:** with `avoid_plugin_conflicts = true` (the default), automatic editing keymaps are skipped if a known conflicting plugin is installed or loaded — including `img-clip.nvim`/`img-clip`, `markdown-paste-image.nvim`, `paste-image.nvim`, `md-img-paste.vim`, `mkdnflow.nvim`, `bullets.vim`, `autolist.vim`, `vim-markdown`, `table-mode`, and `markdown-toc` — and if the target mapping already exists. The explicit `:Foam*` commands remain available when keymaps are skipped, so you can choose whichever implementation you prefer. Set `markdown_editing = false` to disable the editing behavior entirely while keeping commands.
 
 ## Table editing
 

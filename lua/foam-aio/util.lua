@@ -105,6 +105,35 @@ function M.escape(s)
   return tostring(s or ""):gsub("([^%w])", "%%%1")
 end
 
+-- Escape text for use inside a Markdown link label or image alt (`[...]`).
+function M.escape_markdown_label(value)
+  local s = tostring(value or "")
+  s = s:gsub("\\", "\\\\")
+  s = s:gsub("%[", "\\[")
+  s = s:gsub("%]", "\\]")
+  s = s:gsub("[\r\n]+", " ")
+  return s
+end
+
+-- Escape text for use inside a double-quoted Markdown title.
+function M.escape_md_quote(value)
+  local s = tostring(value or "")
+  s = s:gsub("\\", "\\\\")
+  s = s:gsub('"', '\\"')
+  s = s:gsub("[\r\n]+", " ")
+  return s
+end
+
+-- Escape text for use inside an HTML attribute value.
+function M.escape_html_attr(value)
+  local s = tostring(value or "")
+  s = s:gsub("&", "&amp;")
+  s = s:gsub('"', "&quot;")
+  s = s:gsub("<", "&lt;")
+  s = s:gsub(">", "&gt;")
+  return s
+end
+
 -- Decode percent-encoded UTF-8 sequences.
 function M.uri_decode(s)
   return tostring(s or ""):gsub("%%(%x%x)", function(hex)

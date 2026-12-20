@@ -184,6 +184,7 @@ local function file_url(src, base_dir, idx)
   if src:match("^%a[%w+.-]*://") or src:match("^//") or src:match("^data:") or src:sub(1, 1) == "#" then
     return src
   end
+  src = util.uri_decode(src)
   local rel
   if src:sub(1, 1) == "/" then
     rel = normalize_rel(src)

@@ -28,7 +28,8 @@ end
 
 local allowed_attrs = {}
 for attr in ([[class id title style align width height colspan rowspan start type href src alt
-  target rel open aria-label data-line]]):gmatch("%S+") do
+  target rel open aria-label data-line controls playsinline preload loop autoplay muted poster
+  disablepictureinpicture]]):gmatch("%S+") do
   allowed_attrs[attr] = true
 end
 
@@ -50,10 +51,10 @@ local function sanitize_attributes(rest, rewrite_src)
       return
     end
     value = value or ""
-    if (key == "href" or key == "src") and not safe_url(value) then
+    if (key == "href" or key == "src" or key == "poster") and not safe_url(value) then
       return
     end
-    if key == "src" and rewrite_src then
+    if (key == "src" or key == "poster") and rewrite_src then
       value = rewrite_src(value) or value
     end
     if key == "style" and not safe_style(value) then

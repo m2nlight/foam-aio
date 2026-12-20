@@ -42,6 +42,9 @@ README.md                   User documentation
 | `linkrefs.lua` | Rebuild wiki-link reference definitions on save (Foam `linkReferenceDefinitions` modes) |
 | `toc.lua` | Generate/update indented hyperlink table of contents blocks |
 | `resources.lua` | Clean unused assets into `unusedAssets`; track save-time removals with undo restore/exit cleanup |
+| `url.lua` | Asynchronous HTTP(S) URL title extraction and Markdown link label/title updates |
+| `paste.lua` | Smart paste: clipboard resources into `assets_dir`, Markdown/video/audio markup, URL title resolution |
+| `edit.lua` | Markdown editing helpers (smart list newline, checkboxes, inline formatting) with plugin conflict detection |
 | `lsp.lua` | In-process LSP client exposing definition, references, hover, rename, formatting, and symbols to `vim.lsp.buf.*` |
 | `completion.lua` | omnifunc and nvim-cmp source: wiki links, slash commands, common syntax snippets |
 | `tags.lua` | Floating Tags panel (frontmatter tags plus inline `#tag`) |
@@ -60,6 +63,7 @@ README.md                   User documentation
 - Register new user commands in `init.lua` inside `register_commands()`, with names starting with `Foam`.
 - When adding configuration, update `config.lua`, the reading module, and the README configuration example.
 - When adding a command, update the README command table.
+- In Markdown tables (the README command table, LSP keymap table, etc.), escape literal `|` characters inside a cell as `\|` so the row does not split into extra columns.
 - Write Git commit messages in English.
 - Do not delete the `.codebuddy/` directory (project data).
 
@@ -72,6 +76,8 @@ README.md                   User documentation
 - `auto_install_tools`: downloads are only started when the picker may actually need external tools.
 - `link_definitions`: save-time reference definition mode (`off`, `withExtensions`, `withoutExtensions`, `none`), an alias for Foam's `foam.edit.linkReferenceDefinitions`.
 - `unused_assets_dir`, `asset_extensions`, `track_assets_on_save`: unused resource cleanup and save-time resource tracking.
+- `assets_dir`, `url_title_timeout`, `url_title_user_agent`, `paste_clipboard_image`, `paste_remote_assets`: smart paste and URL title resolution.
+- `markdown_editing`, `avoid_plugin_conflicts`: Markdown editing helpers and conflicting-plugin/mapping protection.
 - `toc_auto_update`, `toc_min_level`, `toc_max_level`: table of contents generation and auto-update.
 
 ## Validation

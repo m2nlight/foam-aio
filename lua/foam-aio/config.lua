@@ -49,6 +49,27 @@ M.defaults = {
   -- to the workspace root). Name collisions get a `-1`, `-2`, ... suffix.
   unused_assets_dir = "unusedAssets",
 
+  -- Directory (relative to the workspace root) where pasted resources such as
+  -- clipboard images and copied local files are stored.
+  assets_dir = "assets",
+
+  -- Fetch page titles for pasted/linked URLs asynchronously.
+  url_title_timeout = 15,
+  url_title_user_agent = "Mozilla/5.0 (compatible; foam-aio.nvim)",
+
+  -- Smart paste behavior: save clipboard images and download direct remote
+  -- image/video/audio URLs into `assets_dir`. Set either to false to disable.
+  paste_clipboard_image = true,
+  paste_remote_assets = true,
+
+  -- Markdown editing helpers: smart list/task continuation on <CR>, task
+  -- checkbox toggling and inline formatting commands.
+  markdown_editing = true,
+  -- Skip automatic editing keymaps when conflicting Markdown plugins (for
+  -- example img-clip.nvim, markdown-paste-image.nvim, mkdnflow.nvim,
+  -- bullets.vim, autolist.vim or vim-markdown) or existing mappings exist.
+  avoid_plugin_conflicts = true,
+
   -- Extensions treated as resources/attachments for cleanup and tracking.
   asset_extensions = {
     "png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "ico", "tif", "tiff",

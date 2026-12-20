@@ -69,9 +69,9 @@ With `lazy.nvim` (or LazyVim's `lua/plugins/`):
 
 ```lua
 {
-  -- "main" is required because the module name is "foam-aio" while the
-  -- repository directory may be spelled differently.
-  "user/foam-aio.nvim",
+  -- "main" is required: the repository is cloned as "foam-aio" but the Lua
+  -- module is "foam-aio", so lazy.nvim would otherwise require("foam-aio").
+  "m2nlight/foam-aio",
   main = "foam-aio",
   -- Lazy-load it for maximum startup speed (pick one trigger):
   event = "VeryLazy",          -- load after Neovim is fully loaded (recommended)
@@ -103,6 +103,32 @@ require("foam-aio").setup()
 ```
 
 `setup()` is idempotent: it re-applies configuration-dependent autocmds each time, so calling it again with different options (for example after a `lazy.nvim` config change) correctly updates `diagnostics`, `keymaps`, `format_on_save`, `open_daily_note_on_startup`, and `enable_lsp`.
+
+### LazyVim
+
+With LazyVim, drop the spec into `~/.config/nvim/lua/plugins/foam-aio.lua` (on Windows `%LOCALAPPDATA%\nvim\lua\plugins\foam-aio.lua`):
+
+```lua
+return {
+  "m2nlight/foam-aio",
+  main = "foam-aio",
+  event = "VeryLazy",
+  opts = {
+    -- root = vim.fn.expand("~/Notes"), -- optional; auto-discovered by default
+  },
+  -- Optional example keymaps. Foam already binds `gx` in Markdown buffers,
+  -- and LazyVim's default `gd`/`gr`/`K`/`<leader>cr` work through the
+  -- in-process LSP client (see LSP integration below).
+  keys = {
+    { "<leader>ff", "<cmd>FoamFind<CR>",      desc = "Foam: find note" },
+    { "<leader>fb", "<cmd>FoamBacklinks<CR>", desc = "Foam: backlinks" },
+    { "<leader>fn", "<cmd>FoamNewNote<CR>",   desc = "Foam: new note" },
+    { "<leader>fd", "<cmd>FoamDailyNote<CR>", desc = "Foam: daily note" },
+  },
+}
+```
+
+LazyVim maps `<leader>cf` to `conform.nvim`, which runs formatters as separate processes and cannot call Foam's in-process Lua formatter. To keep that keybinding while using Foam for Markdown, remap it on Markdown buffers as shown in the [LSP integration](#lsp-integration) section, or just use `:FoamFormat` / `gq`. For `[[` completion through nvim-cmp, add the `foam` source (see [nvim-cmp source](#nvim-cmp-source)).
 
 ## Configuration
 

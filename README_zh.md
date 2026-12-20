@@ -70,7 +70,7 @@ Foam 证明了本地纯 Markdown 文件夹可以成为持久耐用的个人知�
 ```lua
 {
   -- 由于模块名是 "foam-aio"，而仓库目录拼写可能不同，因此必须指定 "main"。
-  "user/foam-aio.nvim",
+  "m2nlight/foam-aio.nvim",
   main = "foam-aio",
   -- 为了获得最快的启动速度，可延迟加载（任选一种触发方式）：
   event = "VeryLazy",          -- Neovim 完全加载后再加载（推荐）

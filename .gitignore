@@ -1,0 +1,26 @@
+# Editor and OS files
+*.swp
+*.swo
+*~
+.netrwhist
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE and tool caches
+.idea/
+.vscode/
+*.log
+.tmp-*/
+
+# Generated preview/graph artifacts (keep .foam/templates tracked)
+.foam/graph.html
+.foam/preview.css
+.foam/*.log
+
+# Local downloads when tools_dir is pointed inside the repository
+.foam-aio-cache/
+bin/
+
+# Lua/luajit bytecode
+*.luac

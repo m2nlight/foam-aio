@@ -21,7 +21,7 @@
 - `/today`、`/day` 斜杠命令，可补全并打开今日每日笔记
 - 插入 wiki 链接并自动追加其引用定义
 - 插入可在 GitHub 上点击的 `[Title](relative/path.md)` 链接
-- 跟随未解析的 `[[wiki link]]` 时使用 `new-note` 模板创建笔记
+- 跟随未解析的 `[[wiki link]]` 时使用 `new-note` 模板创建带 `title`/`date`/`tags` 头信息的笔记
 - 使用 `fd`/`rg` 候选与 `fzf` 排序/选择来定位 wiki 链接目标
 - 通过 `vim.diagnostic` 对未解析链接与缺失定义目标提供诊断
 - 重命名笔记，并在整个工作区更新 wiki 链接与引用定义
@@ -282,7 +282,7 @@ vim.keymap.set("x", "<leader>mb", ":FoamToggleBold<CR>")
 
 ### 补全插件集成
 
-当检测到 `nvim-cmp` 时，Foam 会自动注册名为 `foam` 的 LSP 风格补全源，并把它加入已有 sources，而不覆盖你的其他配置。该源通过 cmp 界面提供 `[[` 笔记链接、斜杠命令和常用语法片段。外部补全源注册后，Foam 不再自行弹出斜杠命令窗口，而把触发字符交给对应插件处理。也可手动调用 `require("foam-aio.completion").cmp_source()` 注册。
+当检测到 `nvim-cmp` 时，Foam 会自动注册名为 `foam` 的 LSP 风格补全源，并把它加入已有 sources，而不覆盖你的其他配置。每次打开 Markdown 缓冲区都会重试注册，因此补全插件晚于 Foam 初始化也能接入。该源通过 cmp 界面提供 `[[` 笔记链接、斜杠命令和常用语法片段。只有当 `foam` 确实出现在 cmp 的有效 sources 中时，Foam 才让出内置斜杠弹窗；否则内置弹窗仍可用。也可手动调用 `require("foam-aio.completion").cmp_source()` 注册。
 
 对于 `blink.cmp`，可注册随插件提供的 source 模块：
 
@@ -351,7 +351,7 @@ vim.api.nvim_create_autocmd("FileType", {
 
 设置 `open_daily_note_on_startup = true` 可在 Neovim 启动时自动打开今日笔记，与 Foam 的 `foam.openDailyNote.onStartup` 设置保持一致。
 
-使用 `gx`、`:FoamFollowLink` 或 LSP 定义跳转（`gd`）跟随 `[[Title]]` 通常会打开匹配的笔记。当 `create_missing_note = true`（默认）时，未解析的链接会创建笔记而非仅警告：链接标题会被净化为文件系统安全的名字，优先使用 `new-note` 模板（没有模板文件时回退到内置默认模板），并打开新笔记。设置 `create_missing_note = false` 可保留旧行为。
+使用 `gx`、`:FoamFollowLink` 或 LSP 定义跳转（`gd`）跟随 `[[Title]]` 通常会打开匹配的笔记。当 `create_missing_note = true`（默认）时，未解析的链接会创建笔记而非仅警告：链接标题会被净化为文件系统安全的名字，优先使用 `new-note` 模板（没有模板文件时回退到内置默认模板），始终补齐 `title`/`date`/`tags` 头信息，并打开新笔记。设置 `create_missing_note = false` 可保留旧行为。
 
 `:FoamInsertLink github`（或 `link_style = "github"`）会插入 `[Title](relative/path.md)`，路径经过 URL 编码且相对于当前笔记。这些链接在 GitHub 上可点击，因此推送后的笔记可在那里跳转到目标。默认的 `wiki` 样式保留 `[[Title]]` 加引用定义。
 

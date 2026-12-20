@@ -983,6 +983,16 @@ local function register_autocmds()
     end,
   })
 
+  -- Completion plugins may initialize after Foam.setup(); retry registration
+  -- whenever a Markdown buffer is opened so `/` candidates reach their UI.
+  vim.api.nvim_create_autocmd("FileType", {
+    group = group,
+    pattern = "markdown",
+    callback = function()
+      M.completion.register_nvim_cmp()
+    end,
+  })
+
   if config.get().diagnostics then
     vim.api.nvim_create_autocmd({ "BufEnter", "BufReadPost" }, {
       group = group,

@@ -6,7 +6,6 @@ local M = {}
 -- Set when any external completion source is registered. Those engines handle
 -- trigger characters themselves, so the built-in slash popup steps aside.
 local external_source_registered = false
-local nvim_cmp_registered = false
 
 -- Fallback LSP CompletionItemKind values when `vim.lsp.protocol` is absent.
 local FALLBACK_KIND = {
@@ -222,10 +221,7 @@ function M.auto_trigger_slash()
   end)
 end
 
--- Optional nvim-cmp source. It is registered automatically when nvim-cmp is
--- available, and can also be attached manually to a custom cmp configuration.
-function M.cmp_source()
-  M.mark_external_source()
+local function make_cmp_source()
   return {
     get_trigger_characters = function()
       return { "[", "/", "=", "<", "`", "|", "$", "#", "-" }
@@ -255,49 +251,47 @@ function M.cmp_source()
   }
 end
 
--- best-effort: register the Foam source with nvim-cmp and add it to the
--- configured source list without dropping the user's other sources.
+-- Manual registration: the caller is attaching this source to cmp explicitly,
+-- so the built-in slash popup should immediately step aside.
+function M.cmp_source()
+  M.mark_external_source()
+  return make_cmp_source()
+end
+
+-- Best-effort registration with nvim-cmp. The built-in slash popup is only
+-- disabled after `foam` is actually present in cmp's effective source list.
 function M.register_nvim_cmp()
-  if nvim_cmp_registered then
-    return
-  end
   local ok, cmp = pcall(require, "cmp")
   if not ok or type(cmp) ~= "table" or type(cmp.register_source) ~= "function" then
     return
   end
-  nvim_cmp_registered = true
-  local was_registered = external_source_registered
-  local source = M.cmp_source()
-  if not pcall(cmp.register_source, "foam", source) then
-    external_source_registered = was_registered
+  pcall(cmp.register_source, "foam", make_cmp_source())
+
+  local ok_config, config = pcall(function()
+    if type(cmp.get_config) == "function" then
+      return cmp.get_config()
+    end
+    return require("cmp.config").get()
+  end)
+  if not ok_config or type(config) ~= "table" or type(config.sources) ~= "table" then
     return
   end
 
-  local ok_sources, sources = pcall(function()
-    if type(cmp.config) ~= "table" then
-      return {}
-    end
-    if type(cmp.config.value) == "table" and type(cmp.config.value.sources) == "table" then
-      return cmp.config.value.sources
-    end
-    if type(cmp.config.sources) == "function" then
-      return cmp.config.sources()
-    end
-    if type(cmp.config.sources) == "table" then
-      return cmp.config.sources
-    end
-    return {}
-  end)
-  if not ok_sources or type(sources) ~= "table" then
-    sources = {}
-  end
-  for _, entry in ipairs(sources) do
+  for _, entry in ipairs(config.sources) do
     if type(entry) == "table" and entry.name == "foam" then
+      M.mark_external_source()
       return
     end
   end
+
+  local sources = {}
+  for _, entry in ipairs(config.sources) do
+    sources[#sources + 1] = entry
+  end
   sources[#sources + 1] = { name = "foam" }
-  pcall(cmp.setup, { sources = sources })
+  if pcall(cmp.setup, { sources = sources }) then
+    M.mark_external_source()
+  end
 end
 
 return M

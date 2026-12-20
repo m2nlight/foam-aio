@@ -371,6 +371,84 @@ function M.find_new()
   return builtin_template("new-note.md") or templates[1]
 end
 
+local function split_body(text)
+  local lines = {}
+  for line in tostring(text or ""):gmatch("([^\n]*)\n") do
+    lines[#lines + 1] = line
+  end
+  if #lines == 0 then
+    lines[1] = ""
+  end
+  return lines
+end
+
+local function frontmatter_close(lines)
+  if not lines[1] or not lines[1]:match("^%s*---%s*$") then
+    return nil
+  end
+  for i = 2, #lines do
+    if lines[i]:match("^%s*---%s*$") then
+      return i
+    end
+  end
+  return nil
+end
+
+local function has_frontmatter_key(lines, close, key)
+  for i = 2, close - 1 do
+    if lines[i]:match("^%s*" .. key .. "%s*:") then
+      return true
+    end
+  end
+  return false
+end
+
+local function yaml_value(value)
+  local text = tostring(value or "")
+  if text == "" then
+    return '""'
+  end
+  if text:find("[\r\n]") or text:find('"') then
+    return '"' .. text:gsub("\\", "\\\\"):gsub('"', '\\"') .. '"'
+  end
+  if text:match("^%s") or text:match("%s$") or text:find(": ")
+    or text:find(" #") or text:match("^[%[%]{}&*!|>'\"%%@`]") then
+    return '"' .. text .. '"'
+  end
+  return text
+end
+
+local function ensure_frontmatter(body, title, date_iso)
+  local lines = split_body(body)
+  local close = frontmatter_close(lines)
+  local title_line = "title: " .. yaml_value(title)
+  local date_line = "date: " .. yaml_value(date_iso)
+  local tags_line = "tags: none"
+
+  if close then
+    local additions = {}
+    if not has_frontmatter_key(lines, close, "title") then
+      additions[#additions + 1] = title_line
+    end
+    if not has_frontmatter_key(lines, close, "date") then
+      additions[#additions + 1] = date_line
+    end
+    if not has_frontmatter_key(lines, close, "tags") then
+      additions[#additions + 1] = tags_line
+    end
+    for i = #additions, 1, -1 do
+      table.insert(lines, close, additions[i])
+    end
+  else
+    local merged = { "---", title_line, date_line, tags_line, "---", "" }
+    for _, line in ipairs(lines) do
+      merged[#merged + 1] = line
+    end
+    lines = merged
+  end
+  return table.concat(lines, "\n")
+end
+
 function M.create(template, opts)
   if not template then
     util.notify("No template provided", "ERROR")
@@ -410,6 +488,7 @@ function M.create(template, opts)
   if not body:match("\n$") then
     body = body .. "\n"
   end
+  body = ensure_frontmatter(body, title, context["$FOAM_DATE_ISO"])
   util.write_file(target, body)
   index.invalidate()
   if opts.open ~= false then
@@ -442,7 +521,14 @@ function M.create_from_title(title, opts)
   local root = index.find_root()
   local target = util.join(root, "notes", name .. ".md")
   if not util.file_exists(target) then
-    util.write_file(target, "# " .. util.trim(title or name) .. "\n")
+    local date = date_parts(nil, M.region({}))
+    local context = make_context(title, date)
+    local body = ensure_frontmatter(
+      "# " .. util.trim(title or name) .. "\n",
+      title,
+      context["$FOAM_DATE_ISO"]
+    )
+    util.write_file(target, body)
     index.invalidate()
   end
   return target

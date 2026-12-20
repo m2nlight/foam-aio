@@ -17,10 +17,10 @@ local caches = {}
 local ensured_dirs = {}
 
 local function unused_dir_rel(cfg)
-  local dir = util.trim(cfg.unused_assets_dir or "unusedAssets")
+  local dir = util.trim(cfg.unused_assets_dir or "unused-assets")
   dir = util.normalize(dir):gsub("^/+", ""):gsub("/+$", "")
   if dir == "" then
-    dir = "unusedAssets"
+    dir = "unused-assets"
   end
   return dir
 end

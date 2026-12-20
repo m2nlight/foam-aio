@@ -40,8 +40,8 @@
 - 可下载的预览资源（KaTeX、Mermaid、Chart.js、reveal.js），首次下载后本地提供
 - `:FoamUpdateTools` 检查 GitHub 发布并刷新缓存的工具/资源
 - 可选的保存时 Markdown 格式化，规则可单独开关；`:FoamFormat` 按需格式化
-- 清理未使用的图像/视频/附件资源到 `unusedAssets`（重名增加数字后缀）
-- 保存时资源跟踪：移除引用的资源移入 `unusedAssets`，撤销时恢复，退出 Neovim 或切换工作目录时完成清理
+- 清理未使用的图像/视频/附件资源到 `unused-assets`（重名增加数字后缀）
+- 保存时资源跟踪：移除引用的资源移入 `unused-assets`，撤销时恢复，退出 Neovim 或切换工作目录时完成清理
 - 异步解析 HTTP(S) URL 标题（`:FoamResolveUrl`）：更新已有链接文本、引用定义标题、自动链接以及裸 URL
 - 智能粘贴（`:FoamPaste`）：将本地图像/视频/音频/附件文件及剪贴板截图保存到 `assets_dir`，生成 Markdown 图片或 HTML `<video>`/`<audio>` 标记；粘贴 URL 时异步解析页面标题，直接指向远程媒体资源的 URL 可缓存到本地
 - Markdown 编辑辅助：Enter 智能续写列表/任务/引用、切换任务复选框、行内粗体/斜体/代码/删除线/高亮切换
@@ -79,6 +79,7 @@ Foam 证明了本地纯 Markdown 文件夹可以成为持久耐用的个人知�
   opts = {
     -- 可选。默认情况下 Foam 会从当前缓冲区向上查找 .foam、
     -- README.md + notes 或 .git + notes 来发现根目录。
+    -- 空文件夹以及只有 README.md 的文件夹也会被视为根目录。
     root = "/path_to_notebook/",
   },
 }
@@ -103,6 +104,34 @@ require("foam-aio").setup()
 
 `setup()` 是幂等的：它每次都会重新应用依赖配置的 autocmd，因此再次以不同选项调用（例如 `lazy.nvim` 配置变更后）能够正确更新 `diagnostics`、`keymaps`、`format_on_save`、`open_daily_note_on_startup` 与 `enable_lsp`。
 
+执行 `:FoamInit [dir]` 可初始化新工作区：它会写入 `.foam/foam-aio.json` 默认配置、包含笔记索引与日记的起始 `README.md`，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md` 和 `.gitignore` 不会被覆盖。
+
+### LazyVim
+
+使用 LazyVim 时，把下面的配置放到 `~/.config/nvim/lua/plugins/foam-aio.lua`（Windows 上为 `%LOCALAPPDATA%\nvim\lua\plugins\foam-aio.lua`）：
+
+```lua
+return {
+  "m2nlight/foam-aio",
+  main = "foam-aio",
+  event = "VeryLazy",
+  opts = {
+    -- root = vim.fn.expand("~/Notes"), -- 可选；默认自动发现
+  },
+  -- 可选的键位示例。Foam 已在 Markdown 缓冲区绑定 `gx`，
+  -- LazyVim 默认的 `gd`/`gr`/`K`/`<leader>cr` 通过进程内 LSP 客户端工作
+  -- （见下方的 LSP 集成章节）。
+  keys = {
+    { "<leader>ff", "<cmd>FoamFind<CR>",      desc = "Foam: find note" },
+    { "<leader>fb", "<cmd>FoamBacklinks<CR>", desc = "Foam: backlinks" },
+    { "<leader>fn", "<cmd>FoamNewNote<CR>",   desc = "Foam: new note" },
+    { "<leader>fd", "<cmd>FoamDailyNote<CR>", desc = "Foam: daily note" },
+  },
+}
+```
+
+LazyVim 把 `<leader>cf` 绑定到 `conform.nvim`，它以独立进程运行格式化器，无法调用 Foam 的进程内 Lua 格式化器。若想保留该键位并让 Markdown 使用 Foam，可按 [LSP 集成](#lsp-集成) 章节所示在 Markdown 缓冲区重新映射，或直接使用 `:FoamFormat` / `gq`。若要通过 nvim-cmp 补全 `[[`，请添加 `foam` 补全源（见 [nvim-cmp source](#nvim-cmp-source)）。
+
 ## 配置
 
 所有选项均为可选：
@@ -123,7 +152,7 @@ require("foam-aio").setup({
   },
   link_definitions = "withExtensions", -- "off"、"withExtensions"、"withoutExtensions" 或 "none"
   add_definition_on_insert = true,
-  unused_assets_dir = "unusedAssets",
+  unused_assets_dir = "unused-assets",
   assets_dir = "assets", -- 通过 :FoamPaste 保存的资源目录
   url_title_timeout = 15, -- 单个 URL 标题请求的超时时间（秒）
   url_title_user_agent = "Mozilla/5.0 (compatible; foam-aio.nvim)",
@@ -229,10 +258,10 @@ require("foam-aio").setup({
 | `:FoamUpdateTools [all\|tools\|assets]` | 检查 GitHub 发布并强制刷新缓存的工具和/或资源。 |
 | `:FoamFormat` | 立即格式化当前 Markdown 缓冲区。 |
 | `:FoamFormatToggle [on\|off]` | 切换保存时格式化，或显式设置。 |
-| `:FoamCleanUnusedAssets` | 将未被引用的图像/视频/附件移动到 `unusedAssets`（别名：`:FoamCleanupUnusedAssets`、`:FoamCleanUpUnusedAssets`）。 |
+| `:FoamCleanUnusedAssets` | 将未被引用的图像/视频/附件移动到 `unused-assets`（别名：`:FoamCleanupUnusedAssets`、`:FoamCleanUpUnusedAssets`）。 |
 | `:FoamTOC` | 在光标处生成目录，或更新光标所在的目录（别名：`:FoamGenerateTOC`、`:FoamUpdateTOC`）。 |
 | `:FoamVersion` | 显示插件版本号与描述。 |
-| `:FoamInit [dir]` | 生成 `.foam/foam-aio.json` 默认配置（在 `dir` 目录，默认为当前目录）。 |
+| `:FoamInit [dir]` | 在 `dir` 目录（默认为当前目录）初始化 Foam 工作区：生成 `.foam/foam-aio.json` 默认配置、起始 `README.md`，以及忽略 `unused-images/` 与 `unused-assets/` 的 `.gitignore`。已有的 `README.md` 和 `.gitignore` 不会被覆盖。 |
 
 ## 键位映射与补全
 
@@ -351,9 +380,9 @@ vim.api.nvim_create_autocmd("FileType", {
 
 ## 未使用资源与资源跟踪
 
-运行 `:FoamCleanUnusedAssets` 会扫描工作区内所有 Markdown 笔记对图像、视频、音频、文档及其他已配置附件的引用。它可以识别 `![alt](path)`、`[text](path)`、引用定义、`![[file.png]]` 嵌入、HTML 媒体/链接属性（`src`、`href`、`poster`、`srcset`）、include 指令、自动链接以及 frontmatter 路径值。未被引用的资源文件会被移动到 `<root>/unusedAssets`（或 `unused_assets_dir`）；文件会平铺在该目录下，重名时在扩展名前追加 `-1`、`-2` 等后缀。以点开头的目录、`exclude_dirs` 与 `unusedAssets` 本身会被跳过。
+运行 `:FoamCleanUnusedAssets` 会扫描工作区内所有 Markdown 笔记对图像、视频、音频、文档及其他已配置附件的引用。它可以识别 `![alt](path)`、`[text](path)`、引用定义、`![[file.png]]` 嵌入、HTML 媒体/链接属性（`src`、`href`、`poster`、`srcset`）、include 指令、自动链接以及 frontmatter 路径值。未被引用的资源文件会被移动到 `<root>/unused-assets`（或 `unused_assets_dir`）；文件会平铺在该目录下，重名时在扩展名前追加 `-1`、`-2` 等后缀。以点开头的目录、`exclude_dirs` 与 `unused-assets` 本身会被跳过。
 
-当 `track_assets_on_save = true` 时，保存笔记还会跟踪其磁盘旧版本中的资源引用。如果某次编辑移除了引用，且工作区内没有其他 Markdown 笔记再引用该资源，文件会被移入 `unusedAssets`。这些移动会被标记为待删除：撤销编辑（或重新输入引用）会自动把文件恢复到原路径；退出 Neovim 或切换工作目录时完成待删除清理。`:FoamCleanUnusedAssets` 只归档文件，不会安排自动删除。
+当 `track_assets_on_save = true` 时，保存笔记还会跟踪其磁盘旧版本中的资源引用。如果某次编辑移除了引用，且工作区内没有其他 Markdown 笔记再引用该资源，文件会被移入 `unused-assets`。这些移动会被标记为待删除：撤销编辑（或重新输入引用）会自动把文件恢复到原路径；退出 Neovim 或切换工作目录时完成待删除清理。`:FoamCleanUnusedAssets` 只归档文件，不会安排自动删除。
 
 ## 目录（TOC）
 

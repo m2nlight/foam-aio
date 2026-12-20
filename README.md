@@ -40,8 +40,8 @@ It is not a reimplementation of the whole VS Code Foam extension. It focuses on 
 - Downloadable preview assets (KaTeX, Mermaid, Chart.js, reveal.js) served locally after the first download
 - `:FoamUpdateTools` to check GitHub releases and refresh cached tools/assets
 - Optional Markdown formatting on save with individually switchable rules; `:FoamFormat` formats on demand
-- Clean unused image/video/attachment resources into `unusedAssets` (duplicates get a numeric suffix)
-- Save-time resource tracking: removed resources move to `unusedAssets`, come back on undo, and are finalized when leaving Neovim or the working directory
+- Clean unused image/video/attachment resources into `unused-assets` (duplicates get a numeric suffix)
+- Save-time resource tracking: removed resources move to `unused-assets`, come back on undo, and are finalized when leaving Neovim or the working directory
 - Resolve HTTP(S) URL titles asynchronously (`:FoamResolveUrl`): update existing link labels, reference definition titles, autolinks, and bare URLs in Markdown buffers
 - Smart paste (`:FoamPaste`): store local image/video/audio/attachment files and clipboard screenshots in `assets_dir`, generating Markdown image or HTML `<video>`/`<audio>` markup; pasted URLs fetch page titles asynchronously and direct remote media URLs can be cached locally
 - Markdown editing helpers: smart list/task/blockquote continuation on Enter, task checkbox toggling, and inline bold/italic/code/strikethrough/highlight toggles
@@ -80,6 +80,7 @@ With `lazy.nvim` (or LazyVim's `lua/plugins/`):
   opts = {
     -- Optional. By default Foam discovers the root by walking upward from the
     -- current buffer and looking for .foam, README.md + notes, or .git + notes.
+    -- Empty folders and folders with only a README.md are also valid roots.
     root = "/path_to_notebook/",
   },
 }
@@ -103,6 +104,8 @@ require("foam-aio").setup()
 ```
 
 `setup()` is idempotent: it re-applies configuration-dependent autocmds each time, so calling it again with different options (for example after a `lazy.nvim` config change) correctly updates `diagnostics`, `keymaps`, `format_on_save`, `open_daily_note_on_startup`, and `enable_lsp`.
+
+Run `:FoamInit [dir]` to scaffold a new workspace: it writes `.foam/foam-aio.json`, a starter `README.md` with a notes index and journal, and a `.gitignore` that excludes `unused-images/` and `unused-assets/`. Existing `README.md` and `.gitignore` files are left untouched.
 
 ### LazyVim
 
@@ -150,7 +153,7 @@ require("foam-aio").setup({
   },
   link_definitions = "withExtensions", -- "off", "withExtensions", "withoutExtensions", or "none"
   add_definition_on_insert = true,
-  unused_assets_dir = "unusedAssets",
+  unused_assets_dir = "unused-assets",
   assets_dir = "assets", -- resources pasted via :FoamPaste
   url_title_timeout = 15, -- seconds per URL title request
   url_title_user_agent = "Mozilla/5.0 (compatible; foam-aio.nvim)",
@@ -256,10 +259,10 @@ All user commands use the `:Foam*` prefix; the tool itself is named `foam-aio`.
 | `:FoamUpdateTools [all\|tools\|assets]` | Check GitHub releases and force-refresh cached tools and/or assets. |
 | `:FoamFormat` | Format the current Markdown buffer immediately. |
 | `:FoamFormatToggle [on\|off]` | Toggle format-on-save, or set it explicitly. |
-| `:FoamCleanUnusedAssets` | Move unreferenced image/video/attachment files into `unusedAssets` (aliases: `:FoamCleanupUnusedAssets`, `:FoamCleanUpUnusedAssets`). |
+| `:FoamCleanUnusedAssets` | Move unreferenced image/video/attachment files into `unused-assets` (aliases: `:FoamCleanupUnusedAssets`, `:FoamCleanUpUnusedAssets`). |
 | `:FoamTOC` | Generate a table of contents at the cursor or update the TOC under the cursor (aliases: `:FoamGenerateTOC`, `:FoamUpdateTOC`). |
 | `:FoamVersion` | Show the plugin version and description. |
-| `:FoamInit [dir]` | Generate `.foam/foam-aio.json` with the default config (in `dir`, default the current directory). |
+| `:FoamInit [dir]` | Initialize a Foam workspace in `dir` (default: current directory): generate `.foam/foam-aio.json`, a starter `README.md`, and a `.gitignore` ignoring `unused-images/` and `unused-assets/`. Existing `README.md` and `.gitignore` are kept. |
 
 
 ## Keymaps and completion
@@ -379,9 +382,9 @@ Place the cursor inside a Markdown table with a separator row (`| --- | --- |`) 
 
 ## Unused assets and resource tracking
 
-Run `:FoamCleanUnusedAssets` to scan every Markdown note in the workspace for image, video, audio, document, and other configured attachment references. It understands `![alt](path)`, `[text](path)`, reference definitions, `![[file.png]]` embeds, HTML media/link attributes (`src`, `href`, `poster`, `srcset`), include directives, autolinks, and frontmatter path values. Unreferenced resource files are moved into `<root>/unusedAssets` (or `unused_assets_dir`); files are flattened there and name collisions get `-1`, `-2`, ... before the extension. Dot directories, `exclude_dirs`, and `unusedAssets` itself are skipped.
+Run `:FoamCleanUnusedAssets` to scan every Markdown note in the workspace for image, video, audio, document, and other configured attachment references. It understands `![alt](path)`, `[text](path)`, reference definitions, `![[file.png]]` embeds, HTML media/link attributes (`src`, `href`, `poster`, `srcset`), include directives, autolinks, and frontmatter path values. Unreferenced resource files are moved into `<root>/unused-assets` (or `unused_assets_dir`); files are flattened there and name collisions get `-1`, `-2`, ... before the extension. Dot directories, `exclude_dirs`, and `unused-assets` itself are skipped.
 
-With `track_assets_on_save = true`, saving a note also tracks resource references from its previous on-disk version. If an edit removes a reference, the resource is moved to `unusedAssets` only when no other Markdown note references it. Those moved resources are tracked as pending deletions: undoing the edit (or typing the reference back) restores the file to its original path automatically, while leaving Neovim or changing the working directory finalizes pending deletions. `:FoamCleanUnusedAssets` archives files without scheduling them for automatic deletion.
+With `track_assets_on_save = true`, saving a note also tracks resource references from its previous on-disk version. If an edit removes a reference, the resource is moved to `unused-assets` only when no other Markdown note references it. Those moved resources are tracked as pending deletions: undoing the edit (or typing the reference back) restores the file to its original path automatically, while leaving Neovim or changing the working directory finalizes pending deletions. `:FoamCleanUnusedAssets` archives files without scheduling them for automatic deletion.
 
 ## Table of contents
 

@@ -47,7 +47,7 @@ M.defaults = {
 
   -- Move unused image/video/attachment files into this directory (relative
   -- to the workspace root). Name collisions get a `-1`, `-2`, ... suffix.
-  unused_assets_dir = "unusedAssets",
+  unused_assets_dir = "unused-assets",
 
   -- Directory (relative to the workspace root) where pasted resources such as
   -- clipboard images and copied local files are stored.
@@ -189,12 +189,35 @@ M.defaults = {
 }
 
 -- ---------------------------------------------------------------------------
--- Config-file support. The file lives at <root>/.foam/foam-aio.json and mirrors
--- the Foam workspace layout (templates, graph, and preview style all live under
--- `.foam/`). Run :FoamInit to create it, then edit it to customize.
+-- Workspace scaffolding. :FoamInit creates .foam/foam-aio.json, a README.md
+-- index/journal starter, and a .gitignore for generated asset directories.
+-- Templates, graph, and preview style all live under `.foam/`.
 -- ---------------------------------------------------------------------------
 
 M.file_name = "foam-aio.json"
+
+-- Starter README following the classic Foam notebook layout.
+M.default_readme = [==[
+# Notebook
+
+## NOTES
+
+| Date         | Title            |
+| ------------ | ---------------- |
+| `yyyy-MM-dd` | `[[First note]]` |
+
+## JOURNAL
+
+### `Month`
+
+|  Date  | Tags         | Other |
+| :----: | ------------ | ----- |
+| `/day` | `Tag1, Tag2` |       |
+|   ~    |              |       |
+]==]
+
+-- Asset directories that should never be committed.
+M.default_gitignore = "unused-images/\nunused-assets/\n"
 
 function M.file_path(dir)
   return vim.fs.joinpath(dir or vim.fn.getcwd(), ".foam", M.file_name)
@@ -293,6 +316,45 @@ function M.write_defaults(dir)
   f:write(encode_json(M.defaults) .. "\n")
   f:close()
   return true, path
+end
+
+local function write_if_missing(path, content)
+  local existing = io.open(path, "r")
+  if existing then
+    existing:close()
+    return false
+  end
+  local f = io.open(path, "w")
+  if not f then
+    return nil
+  end
+  f:write(content)
+  f:close()
+  return true
+end
+
+-- Create the full workspace scaffold. Existing README.md/.gitignore files are
+-- kept untouched. Returns (ok, files) with { path, created } records.
+function M.init_workspace(dir)
+  local root = dir or vim.fn.getcwd()
+  local files = {}
+  local ok, config_path = M.write_defaults(root)
+  files[#files + 1] = { path = config_path, created = ok }
+  if not ok then
+    return false, files
+  end
+  for _, entry in ipairs({
+    { name = "README.md", content = M.default_readme },
+    { name = ".gitignore", content = M.default_gitignore },
+  }) do
+    local path = vim.fs.joinpath(root, entry.name)
+    local created = write_if_missing(path, entry.content)
+    files[#files + 1] = { path = path, created = created }
+    if created == nil then
+      return false, files
+    end
+  end
+  return true, files
 end
 
 local function strip_nil(value)

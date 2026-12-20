@@ -23,7 +23,8 @@ Guidance for AI coding assistants working in this repository.
 plugin/foam-aio.lua         Entry point: require("foam-aio").setup()
 lua/foam-aio/               Implementation modules (edit source here)
 AGENTS.md                   This file
-README.md                   User documentation
+README.md                   User documentation (English, canonical)
+README_zh.md                Chinese translation of README.md
 .gitignore
 ```
 
@@ -41,7 +42,7 @@ README.md                   User documentation
 | `format.lua` | Format Markdown on save with individually switchable rules |
 | `linkrefs.lua` | Rebuild wiki-link reference definitions on save (Foam `linkReferenceDefinitions` modes) |
 | `toc.lua` | Generate/update indented hyperlink table of contents blocks |
-| `resources.lua` | Clean unused assets into `unusedAssets`; track save-time removals with undo restore/exit cleanup |
+| `resources.lua` | Clean unused assets into `unused-assets`; track save-time removals with undo restore/exit cleanup |
 | `url.lua` | Asynchronous HTTP(S) URL title extraction and Markdown link label/title updates |
 | `paste.lua` | Smart paste: clipboard resources into `assets_dir`, Markdown/video/audio markup, URL title resolution |
 | `edit.lua` | Markdown editing helpers (smart list newline, checkboxes, inline formatting) with plugin conflict detection |
@@ -61,6 +62,7 @@ README.md                   User documentation
 - Prefer local Lua implementations; external binaries are only used when `picker_backend = "tools"`, or `"auto"` with a vault above the configured threshold.
 - Raw HTML must pass through the `html.lua` whitelist; never emit arbitrary HTML directly.
 - Register new user commands in `init.lua` inside `register_commands()`, with names starting with `Foam`.
+- Keep `README.md` and every `README_*.md` translation (currently `README_zh.md`) in sync. Any documentation change — configuration examples, command tables, keymaps, feature descriptions, or discovery rules — must be applied to all of them in the same change. `README.md` is the canonical English source.
 - When adding configuration, update `config.lua`, the reading module, and the README configuration example.
 - When adding a command, update the README command table.
 - In Markdown tables (the README command table, LSP keymap table, etc.), escape literal `|` characters inside a cell as `\|` so the row does not split into extra columns.

@@ -46,6 +46,22 @@ local function excluded(rel)
   return false
 end
 
+-- Whether a directory is a usable root without explicit Foam markers: it has
+-- no visible entries (hidden files/dirs such as .git are ignored), or its only
+-- visible entry is a README. This lets blank-slate folders become workspaces.
+local function is_minimal_root(dir)
+  local ok, iterator = pcall(vim.fs.dir, dir)
+  if not ok then
+    return false
+  end
+  for name in iterator do
+    if name:sub(1, 1) ~= "." and name:lower() ~= "readme.md" then
+      return false
+    end
+  end
+  return true
+end
+
 function M.find_root()
   local cfg = config.get()
   if cfg.root then
@@ -58,6 +74,8 @@ function M.find_root()
     table.insert(starts, 1, vim.fn.fnamemodify(name, ":h"))
   end
 
+  -- Explicit Foam markers take priority over minimal folders, so a fresh note
+  -- folder nested in a real vault does not shadow the vault's root.
   for _, start in ipairs(starts) do
     local dir = util.normalize(start)
     for _ = 1, 24 do
@@ -75,6 +93,14 @@ function M.find_root()
         break
       end
       dir = parent
+    end
+  end
+
+  -- Empty folders and folders with only a README are valid workspaces.
+  for _, start in ipairs(starts) do
+    local dir = util.normalize(start)
+    if is_minimal_root(dir) then
+      return dir
     end
   end
 

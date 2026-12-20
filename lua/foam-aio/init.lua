@@ -663,12 +663,17 @@ local function register_commands()
       dir = vim.fn.getcwd()
     end
     dir = util.normalize(dir)
-    local ok, path = config.write_defaults(dir)
-    util.notify(ok and ("Wrote default config: " .. path) or ("Failed to write config: " .. path),
-      ok and "INFO" or "ERROR")
+    local ok, files = config.init_workspace(dir)
+    local lines = {}
+    for _, entry in ipairs(files or {}) do
+      lines[#lines + 1] = util.relpath(entry.path, dir) .. (entry.created and " (created)" or " (kept)")
+    end
+    local message = (ok and "Foam workspace initialized in " or "Failed to initialize Foam workspace in ")
+      .. dir .. "\n" .. table.concat(lines, "\n")
+    util.notify(message, ok and "INFO" or "ERROR")
   end, {
     nargs = "?",
-    desc = "foam-aio: initialize a Foam workspace by generating .foam/foam-aio.json in a directory",
+    desc = "foam-aio: initialize a Foam workspace (.foam/, README.md, .gitignore) in a directory",
     complete = "dir",
   })
   vim.api.nvim_create_user_command("FoamPreview", function()
@@ -810,7 +815,7 @@ local function register_commands()
     M.clean_unused_assets()
   end, {
     nargs = 0,
-    desc = "Foam: move unused image/video/attachment files to unusedAssets",
+    desc = "Foam: move unused image/video/attachment files to unused-assets",
   })
   vim.api.nvim_create_user_command("FoamCleanupUnusedAssets", function()
     M.clean_unused_assets()

@@ -3,9 +3,10 @@ local slash = require("foam-aio.slash")
 
 local M = {}
 
--- Set when the optional cmp source is created; cmp already handles trigger
--- characters, so the built-in slash popup should not compete with its UI.
-local cmp_source_registered = false
+-- Set when any external completion source is registered. Those engines handle
+-- trigger characters themselves, so the built-in slash popup steps aside.
+local external_source_registered = false
+local nvim_cmp_registered = false
 
 -- Fallback LSP CompletionItemKind values when `vim.lsp.protocol` is absent.
 local FALLBACK_KIND = {
@@ -122,6 +123,30 @@ local function slash_context(before)
   return start, before:sub(start + 1)
 end
 
+-- Resolve completion items and the 1-based replacement start for any Foam
+-- context. Shared by omnifunc, nvim-cmp, and the blink.cmp source module.
+function M.context(before, base)
+  local text = before or ""
+  local cmd_start, cmd_prefix = slash_context(text)
+  if cmd_start then
+    return { start = cmd_start, items = slash.items(cmd_prefix or ""), trigger = "/" }
+  end
+  local wiki_start = text:find("%[%[[^%]]*$")
+  if wiki_start then
+    return { start = wiki_start + 2, items = M.items(text:sub(wiki_start + 2)), trigger = "[[" }
+  end
+  local trigger = syntax_trigger(text)
+  if trigger then
+    return { start = #text - #trigger + 1, items = M.syntax_items(trigger), trigger = trigger }
+  end
+  local word = text:match("[%w_]+$") or ""
+  return { start = #text - #word + 1, items = M.items(base or word), trigger = "" }
+end
+
+function M.mark_external_source()
+  external_source_registered = true
+end
+
 local function to_omnifunc(items)
   local result = {}
   for _, item in ipairs(items) do
@@ -173,10 +198,11 @@ function M.omnifunc(findstart, base)
 end
 
 -- Automatically open the built-in popup while a slash command is being typed.
--- TextChangedI calls this, so typing `/` immediately lists every slash command
--- without requiring <C-x><C-o>. Markdown table cells use the same context.
+-- <C-x><C-o> is fed after the TextChangedI callback finishes; calling
+-- complete() directly from the callback is unreliable in several Neovim
+-- builds. Markdown table cells use the same command context.
 function M.auto_trigger_slash()
-  if cmp_source_registered or vim.fn.pumvisible() == 1 then
+  if external_source_registered or vim.fn.pumvisible() ~= 0 then
     return
   end
   if vim.fn.mode():sub(1, 1) ~= "i" then
@@ -184,21 +210,22 @@ function M.auto_trigger_slash()
   end
   local line = vim.api.nvim_get_current_line()
   local col = vim.api.nvim_win_get_cursor(0)[2]
-  local start, prefix = slash_context(line:sub(1, col))
-  if not start then
+  if not slash_context(line:sub(1, col)) then
     return
   end
-  local matches = to_omnifunc(slash.items(prefix or ""))
-  if #matches == 0 then
-    return
-  end
-  pcall(vim.fn.complete, start, matches)
+  vim.schedule(function()
+    if vim.fn.mode():sub(1, 1) ~= "i" or vim.fn.pumvisible() ~= 0 then
+      return
+    end
+    local keys = vim.api.nvim_replace_termcodes("<C-x><C-o>", true, false, true)
+    vim.api.nvim_feedkeys(keys, "n", false)
+  end)
 end
 
--- Optional nvim-cmp source. Attach it via:
---   cmp.setup({ sources = { { name = "foam" } } }) plus register this.
+-- Optional nvim-cmp source. It is registered automatically when nvim-cmp is
+-- available, and can also be attached manually to a custom cmp configuration.
 function M.cmp_source()
-  cmp_source_registered = true
+  M.mark_external_source()
   return {
     get_trigger_characters = function()
       return { "[", "/", "=", "<", "`", "|", "$", "#", "-" }
@@ -207,26 +234,70 @@ function M.cmp_source()
       return vim.bo.filetype == "markdown"
     end,
     complete = function(_, params, callback)
-      local col = params.context.cursor.col
-      local line = params.context.cursor.line
-      local text = vim.api.nvim_buf_get_lines(0, line, line + 1, false)[1] or ""
-      local before = text:sub(1, col - 1)
-      local cmd_start, cmd_prefix = slash_context(before)
-      if cmd_start then
-        return callback({ items = slash.items(cmd_prefix or ""), isIncomplete = false })
+      local col = params.context and params.context.cursor and params.context.cursor.col or 1
+      local row = params.context and params.context.cursor and params.context.cursor.line or 0
+      local text = vim.api.nvim_buf_get_lines(0, row, row + 1, false)[1] or ""
+      local info = M.context(text:sub(1, col - 1))
+      local items = {}
+      for _, item in ipairs(info.items) do
+        local entry = vim.deepcopy(item)
+        entry.textEdit = {
+          newText = item.insertText or item.label,
+          range = {
+            start = { line = row, character = info.start - 1 },
+            ["end"] = { line = row, character = col - 1 },
+          },
+        }
+        items[#items + 1] = entry
       end
-      local start = before:find("%[%[[^%]]*$")
-      if start then
-        local prefix = before:sub(start + 2)
-        return callback({ items = M.items(prefix), isIncomplete = false })
-      end
-      local trigger = syntax_trigger(before)
-      if trigger then
-        return callback({ items = M.syntax_items(trigger), isIncomplete = false })
-      end
-      callback({ isIncomplete = false })
+      callback({ items = items, isIncomplete = false })
     end,
   }
+end
+
+-- best-effort: register the Foam source with nvim-cmp and add it to the
+-- configured source list without dropping the user's other sources.
+function M.register_nvim_cmp()
+  if nvim_cmp_registered then
+    return
+  end
+  local ok, cmp = pcall(require, "cmp")
+  if not ok or type(cmp) ~= "table" or type(cmp.register_source) ~= "function" then
+    return
+  end
+  nvim_cmp_registered = true
+  local was_registered = external_source_registered
+  local source = M.cmp_source()
+  if not pcall(cmp.register_source, "foam", source) then
+    external_source_registered = was_registered
+    return
+  end
+
+  local ok_sources, sources = pcall(function()
+    if type(cmp.config) ~= "table" then
+      return {}
+    end
+    if type(cmp.config.value) == "table" and type(cmp.config.value.sources) == "table" then
+      return cmp.config.value.sources
+    end
+    if type(cmp.config.sources) == "function" then
+      return cmp.config.sources()
+    end
+    if type(cmp.config.sources) == "table" then
+      return cmp.config.sources
+    end
+    return {}
+  end)
+  if not ok_sources or type(sources) ~= "table" then
+    sources = {}
+  end
+  for _, entry in ipairs(sources) do
+    if type(entry) == "table" and entry.name == "foam" then
+      return
+    end
+  end
+  sources[#sources + 1] = { name = "foam" }
+  pcall(cmp.setup, { sources = sources })
 end
 
 return M

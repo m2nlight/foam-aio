@@ -17,11 +17,11 @@ It is not a reimplementation of the whole VS Code Foam extension. It focuses on 
 - Template creation from `.foam/templates/*.md`
 - Daily notes from a template with `foam_template.filepath`
 - Placeholder substitution for `$FOAM_TITLE`, `$FOAM_DATE_*`, `${CURRENT_*}`, and `$CURRENT_*`
-- `[[` completion through Neovim's built-in omnifunc, plus an optional nvim-cmp source
+- `[[` and slash-command completion through Neovim's built-in omnifunc, automatic nvim-cmp registration, and a blink.cmp source
 - `/today` and `/day` slash commands with completion to open today's daily note
 - Insert a wiki link and append its reference definition automatically
 - Insert GitHub-clickable `[Title](relative/path.md)` links for notes pushed to GitHub
-- Create a note automatically when following an unresolved `[[wiki link]]`
+- Create a note from the `new-note` template when following an unresolved `[[wiki link]]`
 - Locate wiki link targets with `fd`/`rg` candidates and `fzf` ranking/selection
 - Link diagnostics for unresolved links and missing definition targets via `vim.diagnostic`
 - Rename a note and update wiki links and reference definitions across the workspace
@@ -131,7 +131,7 @@ return {
 }
 ```
 
-LazyVim maps `<leader>cf` to `conform.nvim`, which runs formatters as separate processes and cannot call Foam's in-process Lua formatter. To keep that keybinding while using Foam for Markdown, remap it on Markdown buffers as shown in the [LSP integration](#lsp-integration) section, or just use `:FoamFormat` / `gq`. For `[[` completion through nvim-cmp, add the `foam` source (see [nvim-cmp source](#nvim-cmp-source)).
+LazyVim maps `<leader>cf` to `conform.nvim`, which runs formatters as separate processes and cannot call Foam's in-process Lua formatter. To keep that keybinding while using Foam for Markdown, remap it on Markdown buffers as shown in the [LSP integration](#lsp-integration) section, or just use `:FoamFormat` / `gq`. Foam registers its completion source with nvim-cmp automatically; see [Completion plugin integration](#completion-plugin-integration) for details and blink.cmp setup.
 
 ## Configuration
 
@@ -172,7 +172,7 @@ require("foam-aio").setup({
   toc_auto_update = true,
   toc_min_level = 1,
   toc_max_level = 6,
-  create_missing_note = true, -- auto-create notes for unresolved wiki links and LSP definitions
+  create_missing_note = true, -- create unresolved links from the new-note template
   open_daily_note_on_startup = false,
   link_style = "wiki", -- "wiki" or "github"
   link_picker = "unresolved", -- "unresolved", "always", or "off"
@@ -269,7 +269,7 @@ All user commands use the `:Foam*` prefix; the tool itself is named `foam-aio`.
 
 When `keymaps = true`, Foam sets `gx` in Markdown buffers only if `gx` is not already mapped. It also sets the buffer `omnifunc`, and installs a buffer-local insert-mode `<CR>` mapping for smart Markdown list continuation unless `<CR>` is already mapped or a conflicting Markdown plugin is detected (see below).
 
-Type `[[` and press `<C-x><C-o>` to complete note titles and link-definition labels. Typing `/` opens the slash-command popup automatically while you type, including inside Markdown table cells, and `<C-x><C-o>` still works on demand. Common syntax triggers are also completable: `==`, `<m`, `<d`, `` ``` ``, `` ```m ``, `|`, `- [`, `>`, `$$`, `[^`, `#`, and `<!--`. For example, type `==` and press `<C-x><C-o>` to insert `==highlight==`, or `<d` for a `<details>/<summary>` block.
+Type `[[` and press `<C-x><C-o>` to complete note titles and link-definition labels. Typing `/` opens the slash-command popup automatically while you type, including inside Markdown table cells; `<C-x><C-o>` still works on demand. When nvim-cmp or the registered blink.cmp source is active, those plugins render the candidates instead of the built-in popup. Common syntax triggers are also completable: `==`, `<m`, `<d`, `` ``` ``, `` ```m ``, `|`, `- [`, `>`, `$$`, `[^`, `#`, and `<!--`. For example, type `==` and press `<C-x><C-o>` to insert `==highlight==`, or `<d` for a `<details>/<summary>` block.
 
 You can also map commands yourself:
 
@@ -282,15 +282,24 @@ vim.keymap.set("n", "<leader>mu", "<cmd>FoamResolveUrl<CR>")
 vim.keymap.set("x", "<leader>mb", ":FoamToggleBold<CR>")
 ```
 
-### nvim-cmp source
+### Completion plugin integration
 
-The completion module also exposes an LSP-shaped source for `nvim-cmp`:
+Foam registers an LSP-shaped `foam` source with `nvim-cmp` automatically when nvim-cmp is available, adding it to the configured sources without replacing your existing ones. It provides `[[` note links, slash commands, and common syntax snippets through the cmp UI. Once an external source is registered, Foam leaves trigger-character popups to that completion engine instead of opening its own slash popup. Manual registration is also available through `require("foam-aio.completion").cmp_source()`.
+
+For `blink.cmp`, register the included source module:
 
 ```lua
-require("foam-aio.completion").cmp_source()
+require("blink.cmp").setup({
+  sources = {
+    default = { "lsp", "buffer", "snippets", "path", "foam" },
+    providers = {
+      foam = { name = "Foam", module = "foam-aio.blink" },
+    },
+  },
+})
 ```
 
-Wire it up inside your `cmp.setup` sources to get `[[` and slash-command completion through the cmp UI. Once this source is registered, Foam leaves trigger-character popups to cmp instead of opening its own slash popup.
+Add `foam` to `sources.per_filetype.markdown` instead if you want it only in Markdown buffers, with `inherit_defaults = true` to keep your default sources.
 
 ## LSP integration
 
@@ -298,7 +307,7 @@ With `enable_lsp = true` (the default), Foam attaches a lightweight, in-process 
 
 | Standard LSP command | LazyVim key | Foam behavior |
 | --- | --- | --- |
-| `vim.lsp.buf.definition` | `gd` | Follow the `[[wiki link]]` under the cursor (or a reference definition on the line) to its target note; an unresolved link creates the note when `create_missing_note = true`. |
+| `vim.lsp.buf.definition` | `gd` | Follow the `[[wiki link]]` under the cursor (or a reference definition on the line) to its target note; an unresolved link creates the note from the `new-note` template when `create_missing_note = true`. |
 | `vim.lsp.buf.declaration` | `gD` | Same as definition. |
 | `vim.lsp.buf.type_definition` | `gT` | Same as definition. |
 | `vim.lsp.buf.implementation` | `gI` | Same as definition. |
@@ -344,7 +353,7 @@ Foam's date snippets are supported. Type `/` in a Markdown buffer and press `<C-
 
 Set `open_daily_note_on_startup = true` to open today's note automatically when Neovim starts, matching Foam's `foam.openDailyNote.onStartup` setting.
 
-Following `[[Title]]` with `gx`, `:FoamFollowLink`, or LSP definition (`gd`) normally opens the matching note. With `create_missing_note = true` (the default), an unresolved link creates a note instead of just warning: the link title is sanitized into a filesystem-safe name, a note template is used when available, and the new note is opened. Set `create_missing_note = false` to keep the old behavior.
+Following `[[Title]]` with `gx`, `:FoamFollowLink`, or LSP definition (`gd`) normally opens the matching note. With `create_missing_note = true` (the default), an unresolved link creates a note instead of just warning: the link title is sanitized into a filesystem-safe name, the `new-note` template (or the built-in default when no template file exists) is used, and the new note is opened. Set `create_missing_note = false` to keep the old behavior.
 
 `:FoamInsertLink github` (or `link_style = "github"`) inserts `[Title](relative/path.md)` with a URL-encoded path relative to the current note. Those links are clickable on GitHub, so a pushed note can navigate to its targets there. The default `wiki` style keeps `[[Title]]` plus a reference definition.
 

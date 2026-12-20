@@ -294,6 +294,19 @@ local function strip_config_frontmatter(content)
   return text:sub(finish + 1):gsub("^\n+", "")
 end
 
+local function template_from_content(name, content, path)
+  local frontmatter = index.parse_frontmatter(content)
+  return {
+    path = path,
+    name = name,
+    title = frontmatter["foam_template.description"] or name,
+    description = frontmatter["foam_template.description"] or "",
+    filepath = frontmatter["foam_template.filepath"],
+    region = region_from_frontmatter(frontmatter),
+    body = strip_config_frontmatter(content),
+  }
+end
+
 function M.list_templates()
   local root = index.find_root()
   local dir = util.join(root, config.get().templates_dir)
@@ -306,16 +319,7 @@ function M.list_templates()
     if kind == "file" and name:lower():match("%.md$") then
       local path = util.join(dir, name)
       local content = util.read_file(path) or ""
-      local frontmatter = index.parse_frontmatter(content)
-      table.insert(templates, {
-        path = path,
-        name = name,
-        title = frontmatter["foam_template.description"] or name,
-        description = frontmatter["foam_template.description"] or "",
-        filepath = frontmatter["foam_template.filepath"],
-        region = region_from_frontmatter(frontmatter),
-        body = strip_config_frontmatter(content),
-      })
+      table.insert(templates, template_from_content(name, content, path))
     end
   end
 
@@ -343,6 +347,15 @@ function M.find_daily()
   return nil
 end
 
+local function builtin_template(name)
+  for _, entry in ipairs(config.default_templates or {}) do
+    if entry.name == name then
+      return template_from_content(name, entry.content or "")
+    end
+  end
+  return nil
+end
+
 function M.find_new()
   local templates = M.list_templates()
   for _, template in ipairs(templates) do
@@ -355,7 +368,7 @@ function M.find_new()
       return template
     end
   end
-  return templates[1]
+  return builtin_template("new-note.md") or templates[1]
 end
 
 function M.create(template, opts)
@@ -421,13 +434,7 @@ end
 -- when available; otherwise a note is placed in notes/ under the workspace.
 function M.create_from_title(title, opts)
   local name = M.safe_name(title)
-  local note_template = nil
-  for _, candidate in ipairs(M.list_templates()) do
-    if not is_daily(candidate) then
-      note_template = candidate
-      break
-    end
-  end
+  local note_template = M.find_new()
   if note_template then
     return M.create(note_template, { title = name, open = opts and opts.open })
   end

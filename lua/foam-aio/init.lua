@@ -20,6 +20,7 @@ local exports = {
   graph = "graph",
   diagnostics = "diagnostics",
   completion = "completion",
+  blink = "blink",
   preview = "preview",
   table = "table",
   slash = "slash",
@@ -1035,6 +1036,12 @@ function M.setup(opts)
   _G.foam_aio.omnifunc = M.omnifunc
   register_autocmds()
   register_commands()
+  -- Attach to nvim-cmp when it is installed; a delayed retry covers setups
+  -- where Foam initializes before the completion plugin.
+  M.completion.register_nvim_cmp()
+  vim.schedule(function()
+    M.completion.register_nvim_cmp()
+  end)
   -- Local Lua implementations are the default; check for missing CLI tools
   -- only when the picker may actually use them (auto-install or prompt).
   if config.get().picker_backend ~= "local" and not tools_ensure_scheduled then

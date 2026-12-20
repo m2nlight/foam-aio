@@ -89,8 +89,8 @@ M.defaults = {
   toc_min_level = 1,
   toc_max_level = 6,
 
-  -- Create a note automatically when following an unresolved [[wiki link]],
-  -- including LSP definition requests.
+  -- Create a note from the new-note template when following an unresolved
+  -- [[wiki link]], including LSP definition requests.
   create_missing_note = true,
 
   -- Open today's daily note on startup, like Foam's
